@@ -5,7 +5,7 @@ Freestyle skiing on six real mountains: Chamonix, Zermatt, Kitzbühel, Verbier, 
 ![Kitzbühel](shots/kitzbuhel.jpg)
 
 ## Play
-- **Android:** [download FallLine.apk](https://github.com/arthurlemaitre48-hue/fall-line-ski/releases/latest/download/FallLine.apk), then open it.
+- **Android:** [download FallLine.apk](https://github.com/arthurlemaitre48-hue/fall-line-ski/raw/gh-pages/FallLine.apk), then open it.
 - **iPhone and iPad:** open https://arthurlemaitre48-hue.github.io/fall-line-ski/ in Safari, tap Share, then Add to Home Screen.
 - **Computer:** open the same site. Controller or keyboard.
 
