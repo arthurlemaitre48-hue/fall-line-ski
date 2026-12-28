@@ -1,8 +1,14 @@
 # Fall Line
 
-Freestyle skiing with two sticks and no trick buttons. Four invented parks, a drone, session markers, an object placer and a physics Tweak menu.
+Freestyle skiing with two sticks and no trick buttons. Six invented parks, real-force physics, a drone, session markers, an object placer and a physics Tweak menu.
 
 ![Main menu](shots/menu.jpg)
+
+![Six maps](shots/maps.jpg)
+
+![Second screen](shots/deck.jpg)
+
+On a dual-screen handheld the second screen is a touch console: balance and landing coach, map, trick lessons, park builder, physics and replay controls.
 
 Skis or snowboard, falls with real reflexes, a replay editor with video export, a full day and night cycle, and lifts you can ride.
 
@@ -22,10 +28,10 @@ Skis or snowboard, falls with real reflexes, a replay editor with video export, 
 ## Controls
 | Action | Controller | Keyboard |
 |---|---|---|
-| Legs and skis | Left stick | A D W S |
-| Shoulders | Right stick | Arrows |
+| Lean, carve, shift weight | Left stick | A D W S |
+| Wind up spins and flips, balance on rails | Right stick | Arrows |
 | Pop | Hold LT or RT to go down, let go to jump | Hold Ctrl or Space, let go |
-| Tuck in the air | LT, RT | Hold Ctrl or Space |
+| Tuck in the air to spin faster | LT, RT | Hold Ctrl or Space |
 | Grab | LB, RB with stick angle | F, G |
 | Spawn speed, stance, drone | D-pad | Alt with arrows |
 | Respawn at marker | Hold Y | Hold R |

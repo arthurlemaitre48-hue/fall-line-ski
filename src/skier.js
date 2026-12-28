@@ -44,7 +44,7 @@ export class Skier{
    c=mix(c,pc,pants);st=mix(st,ps>.5&&ps<1.5?0.:sp,pants);
    c=mix(c,vec3(.020),glove);c=mix(c,vec3(.10,.10,.11),glove*step(abs(along-.512),.008));
    vec4 b1=texture2D(uBump,p.xy*vec2(2.3,3.1)+p.zz*1.3),wv=texture2D(uBump,p.xy*33.+p.zz*29.);c*=.88+.20*b1.z+.07*(wv.z-.5);c*=1.-.45*clamp(st,0.,1.);
-   c=mix(c,vec3(.86,.90,.95),smoothstep(.34,.10,p.y)*smoothstep(.55,.72,b1.z)*.6);
+   c=mix(c,vec3(.86,.90,.95),smoothstep(.22,.09,p.y)*smoothstep(.45,.85,b1.z)*.35);
    diffuseColor.rgb=c;roughnessFactor=mix(.86,.55,glove);
    normal=normalize(normal+vec3((b1.xy-.5)*.20+(wv.xy-.5)*.22,0.)+bn*.55*(1.-glove)*smoothstep(9.,2.5,length(vViewPosition)));}`)});
   const bm=this.body=new T.SkinnedMesh(G.body,mat);bm.frustumCulled=false;bm.castShadow=bm.receiveShadow=true;this.root.add(bm);bm.bind(new T.Skeleton(this.bones,inv),new T.Matrix4());
