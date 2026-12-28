@@ -24,7 +24,7 @@ Skis or snowboard, falls with real reflexes, a replay editor with video export, 
 |---|---|---|
 | Legs and skis | Left stick | A D W S |
 | Shoulders | Right stick | Arrows |
-| Pop | LT or RT, analog | Ctrl or Space, hold and release |
+| Pop | Hold LT or RT to go down, let go to jump | Hold Ctrl or Space, let go |
 | Tuck in the air | LT, RT | Hold Ctrl or Space |
 | Grab | LB, RB with stick angle | F, G |
 | Spawn speed, stance, drone | D-pad | Alt with arrows |
