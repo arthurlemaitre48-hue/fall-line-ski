@@ -4,7 +4,9 @@ Freestyle skiing with two sticks and no trick buttons. Four invented parks, a dr
 
 ![Main menu](shots/menu.jpg)
 
-Full ragdoll falls, a rider you can dress, and lifts you can ride.
+Falls with real reflexes, a rider you can dress, and lifts you can ride.
+
+![A fall](shots/fall.jpg)
 
 ![Riders](shots/riders.jpg)
 
