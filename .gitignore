@@ -1,0 +1,9 @@
+node_modules/
+dist/
+android/out/
+*.jks
+*.apk
+*.zip
+tools/ov.json
+__pycache__/
+*.idsig

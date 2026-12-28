@@ -1,0 +1,8 @@
+const {chromium}=require('playwright');(async()=>{const [,,place,q,sky,route,out,...sc]=process.argv;const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:{width:1280,height:720}});const er=[];p.on('console',m=>{if(['error','warning'].includes(m.type())&&!/GPU stall|swiftshader/i.test(m.text()))er.push(m.text().slice(0,700))});p.on('pageerror',e=>er.push(e.stack.slice(0,600)));
+await p.addInitScript(()=>{window.__lock=1;const r=requestAnimationFrame.bind(window);let n=0;window.requestAnimationFrame=f=>{window.__f=f;return 0}});
+await p.goto(`http://localhost:8123/?q=${q}&sky=${sky}&place=${place}`);try{await p.waitForFunction(()=>window.__g&&__g.S.state=='menu',undefined,{timeout:40000,polling:100})}catch(e){console.log('TIMEOUT')}
+const T0=Date.now();
+await p.evaluate(()=>{window.T=1;window.adv=(s,i)=>{window.__inp=i;const g=__g;let n=Math.round(s*60);for(let k=0;k<n;k++){T+=1/60;g.tick(1/60,T);if(window.watch)watch(g)}};window.ren=()=>__g.comp.render(.016);const g=__g;adv(.1);ren()});
+await p.screenshot({path:out+'_menu.png'});
+if(sc.length){await p.evaluate(r=>{__g.S.route=+r;__g.startRun()},route);let i=0;for(const s of sc){const info=await p.evaluate(s=>{const r=eval(s);ren();const g=__g;return JSON.stringify({r,st:g.P.st,sp:+g.P.vel.length().toFixed(1),pos:g.P.pos.toArray().map(v=>+v.toFixed(1)),score:g.G.score,pend:g.G.pend,calls:g.R.info.render.calls,tri:g.R.info.render.triangles})},s);console.log(i,info);await p.screenshot({path:`${out}_${i++}.png`})}}
+console.log('ms',Date.now()-T0,[...new Set(er)].slice(0,8).join('\n'));await b.close()})()

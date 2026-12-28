@@ -1,0 +1,2 @@
+cd /home/user/ski/build && npx esbuild ../src/main.js --bundle --minify --outfile=../web/game.js --alias:three=./node_modules/three --log-level=warning
+npx esbuild ../src/deck.js --bundle --minify --outfile=../web/deck.js --log-level=warning
