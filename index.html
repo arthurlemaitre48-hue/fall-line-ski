@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Fall Line</title>
+<meta name="claude:search" content="Fall Line is a 3D freestyle ski game on real mountains built from real elevation and piste data. Ride named runs in Chamonix, Zermatt, Kitzbühel, Verbier, Whistler and Jackson Hole, and land spins, flips, grabs and rail slides. Works with a controller, touch or keyboard. Similar genre to Jibbers, Steep and SSX.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Fall Line"><meta name="theme-color" content="#14407a">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css"></head><body>
+<canvas id="c"></canvas>
+<section id="load" class="screen"><h1 id="ln">Fall Line</h1><div class="bar"><i id="lb"></i></div></section>
+<main id="menu" class="screen" hidden><div class="panel">
+<header><h1>Fall Line</h1><p>Real mountains, real runs.</p></header>
+<h2>Mountain</h2><div id="places" class="grid"></div>
+<h2>Run</h2><div id="runs" class="list"></div>
+<h2>Conditions</h2><div id="skies" class="seg"></div>
+<div class="two"><div><h2>Outfit</h2><div id="fits" class="seg fit"></div></div><div><h2>Graphics</h2><div id="quals" class="seg"></div></div></div>
+<div class="seg misc"><button data-a="help">Controls</button><button data-a="deck">Second screen</button><button data-a="snd" id="sndb">Sound on</button><button data-a="full" id="fullb">Full screen</button></div>
+<div id="help" hidden><table><thead><tr><th>Action</th><th>Controller</th><th>Keyboard</th></tr></thead><tbody>
+<tr><td>Turn, spin</td><td>Left stick</td><td>A D, arrows</td></tr><tr><td>Flip in the air</td><td>Left stick up, down</td><td>W S</td></tr><tr><td>Hold and release to pop</td><td>A</td><td>Space</td></tr><tr><td>Grabs</td><td>Right stick, X, Y, B</td><td>1 to 8</td></tr><tr><td>Tuck</td><td>RT</td><td>W</td></tr><tr><td>Brake</td><td>LT</td><td>Shift</td></tr><tr><td>Butter</td><td>LB or RB</td><td>B</td></tr><tr><td>Reset, camera</td><td>D-pad up, R3</td><td>R, C</td></tr></tbody></table><p>Let go of the stick before landing and the rider lines up the skis. Land on a rail to grind it.</p></div>
+<p id="inst">On iPhone or iPad: open this page in Safari, tap Share, then Add to Home Screen.<br>On Android: <a href="FallLine.apk" download>download the app (APK, 8 MB)</a>.</p>
+<p class="cr">Terrain: Mapzen terrain tiles (SRTM, EU-DEM, USGS 3DEP, CDEM and others). Pistes, lifts, buildings and forests © OpenStreetMap contributors, Overture Maps Foundation. Not affiliated with the resorts. Jumps and rails are added for the game.</p></div>
+<div class="go"><button data-a="go" id="go">Drop in</button></div></main>
+<section id="hud" class="screen" hidden><div class="tl"><div id="score">0</div><div id="pend"></div></div><button class="pz" data-a="pause" aria-label="Pause"><i></i><i></i></button><div class="pr"><i id="prog"></i></div><div class="br"><div><span id="kmh">0</span><small>km/h</small></div><small id="alt"></small></div><div id="trick"></div><div id="ch"><i id="chg"></i></div></section>
+<div id="note"><b id="n1"></b><span id="n2"></span></div>
+<div id="touch" hidden><div id="tpad"></div><div id="stick"><i></i></div><button data-k="jump" class="b1">Pop</button><button data-k="grab" class="b2">Grab</button><button data-k="butter" class="b3">Butter</button><button data-k="brake" class="b4">Brake</button></div>
+<section id="pause" class="screen mid" hidden><div class="card"><h1>Paused</h1><button data-a="resume" class="pri">Keep riding</button><button data-a="go">Restart run</button><button data-a="reset">Back to the run</button><button data-a="cam">Change camera</button><button data-a="menu">Mountain menu</button></div></section>
+<section id="end" class="screen mid" hidden><div class="card"><p id="ert"></p><h1 id="emd"></h1><div id="esc"></div><p id="ehs"></p><dl id="est"></dl><button data-a="go" class="pri">Ride again</button><button data-a="menu">Pick another run</button></div></section>
+<script src="game.js"></script></body></html>
