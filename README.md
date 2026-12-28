@@ -2,7 +2,11 @@
 
 Freestyle skiing with two sticks and no trick buttons. Four invented parks, a drone, session markers, an object placer and a physics Tweak menu.
 
-![Sunset](shots/sunset.jpg)
+![Main menu](shots/menu.jpg)
+
+Full ragdoll falls, a rider you can dress, and lifts you can ride.
+
+![Riders](shots/riders.jpg)
 
 ## Play
 - **Android:** [download FallLine.apk](https://github.com/arthurlemaitre48-hue/fall-line-ski/raw/gh-pages/FallLine.apk), then open it.
@@ -19,6 +23,8 @@ Freestyle skiing with two sticks and no trick buttons. Four invented parks, a dr
 | Grab | LB, RB with stick angle | F, G |
 | Spawn speed, stance, drone | D-pad | Alt with arrows |
 | Respawn at marker | Hold Y | Hold R |
+| Get up after a fall | LT or RT | Space |
+| Ride a lift | X, when close and slow | 2 |
 | Tweak menu | View | F4 |
 
 ![Street](shots/street.jpg)
