@@ -4,7 +4,11 @@ Freestyle skiing with two sticks and no trick buttons. Four invented parks, a dr
 
 ![Main menu](shots/menu.jpg)
 
-Falls with real reflexes, a rider you can dress, and lifts you can ride.
+Skis or snowboard, falls with real reflexes, a replay editor with video export, a full day and night cycle, and lifts you can ride.
+
+![Snowboard](shots/snowboard.jpg)
+
+![Day and night](shots/day.jpg)
 
 ![A fall](shots/fall.jpg)
 
