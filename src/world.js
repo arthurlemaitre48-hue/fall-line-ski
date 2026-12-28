@@ -1,6 +1,6 @@
 import * as T from 'three';
 // ---------- shared ----------
-export const U={uTime:{value:0},uSun:{value:new T.Vector3(0,1,0)},uSunCol:{value:new T.Color()},uFogSun:{value:new T.Color()},uMask:{value:null},uNrm:{value:null},uNrmF:{value:null},uNoise:{value:null},uBump:{value:null},uS:{value:4096},uTreeY:{value:1500},uNight:{value:0},uNear:{value:70},uRkD:{value:null},uRkN:{value:null},uSnN:{value:null},uRid:{value:new T.Vector3()},uWind:{value:.3}};
+export const U={uTime:{value:0},uSun:{value:new T.Vector3(0,1,0)},uSunCol:{value:new T.Color()},uFogSun:{value:new T.Color()},uMask:{value:null},uNrm:{value:null},uNrmF:{value:null},uNoise:{value:null},uBump:{value:null},uS:{value:4096},uTreeY:{value:1500},uNight:{value:0},uCloud:{value:.4},uNear:{value:70},uRkD:{value:null},uRkN:{value:null},uSnN:{value:null},uRid:{value:new T.Vector3()},uWind:{value:.3}};
 const SC=T.ShaderChunk;
 SC.fog_pars_vertex='#ifdef USE_FOG\nvarying vec3 vFogV;\n#endif';
 SC.fog_vertex='#ifdef USE_FOG\nvFogV=mvPosition.xyz*mat3(viewMatrix);\n#endif';
@@ -29,7 +29,12 @@ const cl=(x,a=0,b=1)=>x<a?a:x>b?b:x,ss=(a,b,x)=>{x=cl((x-a)/(b-a));return x*x*(3
 function tileFbm(n,cells,oct,seed){const o=new Float32Array(n*n);let amp=1,tot=0;for(let k=0;k<oct;k++){const c=cells<<k;for(let y=0;y<n;y++)for(let x=0;x<n;x++){const fx=x/n*c,fy=y/n*c;const i=fx|0,j=fy|0;let u=fx-i,v=fy-j;u=u*u*(3-2*u);v=v*v*(3-2*v);const q=(a,b)=>rnd(a%c,b%c,seed+k*7);o[y*n+x]+=amp*((q(i,j)*(1-u)+q(i+1,j)*u)*(1-v)+(q(i,j+1)*(1-u)+q(i+1,j+1)*u)*v)}tot+=amp;amp*=.5}for(let i=0;i<o.length;i++)o[i]/=tot;return o}
 function dtex(d,n,srgb){const t=new T.DataTexture(d,n,n,T.RGBAFormat);t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;t.needsUpdate=true;return t}
 export async function loadTex(){const L=new T.TextureLoader(),g=async(n,srgb)=>{const t=await L.loadAsync('tex/'+n);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;return t};[U.uRkD.value,U.uRkN.value,U.uSnN.value]=await Promise.all([g('rock_d.webp',1),g('rock_n.webp'),g('snow_n.webp')])}
-export function initTextures(){const n=256,a=tileFbm(n,4,6,1),b=tileFbm(n,8,5,9),d=new Uint8Array(n*n*4),e=new Uint8Array(n*n*4);
+// contact-hardening sun shadows: sharp at the boots, soft far from the caster
+export function softShadows(n){if(!n)return;SC.shadowmap_pars_fragment=SC.shadowmap_pars_fragment.replace(/#endif\s*$/,`
+float pcss(sampler2D m,vec2 ms,float bias,vec4 c){vec3 s=c.xyz/c.w;s.z+=bias;if(s.z>1.||s.x<0.||s.y<0.||s.x>1.||s.y>1.)return 1.;float a0=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));float bs=0.,bn=0.;for(int i=0;i<8;i++){float r=sqrt((float(i)+.5)/8.)*.011,a=float(i)*2.39996+a0;float d=unpackRGBAToDepth(texture2D(m,s.xy+vec2(cos(a),sin(a))*r));if(d<s.z){bs+=d;bn+=1.;}}float w=bn<.5?1.1/ms.x:clamp((s.z-bs/bn)*419.*.022/68.,1.1/ms.x,.012),o=0.;for(int i=0;i<${n};i++){float r=sqrt((float(i)+.5)/float(${n}))*w,a=float(i)*2.39996+a0;o+=step(s.z,unpackRGBAToDepth(texture2D(m,s.xy+vec2(cos(a),sin(a))*r)));}return o/float(${n});}
+#endif`);SC.lights_fragment_begin=SC.lights_fragment_begin.replace(/a0=getShadow\([^;]*;/,'a0=pcss(directionalShadowMap[0],directionalLightShadow.shadowMapSize,directionalLightShadow.shadowBias,vDirectionalShadowCoord[0]);')}
+export let NA=null;
+export function initTextures(){const n=256,a=tileFbm(n,4,6,1),b=tileFbm(n,8,5,9),d=new Uint8Array(n*n*4),e=new Uint8Array(n*n*4);NA=[a.map(v=>cl((v-.5)*1.9+.5)),b.map(v=>cl((v-.5)*1.8+.5))];
  for(let i=0;i<n*n;i++){d[i*4]=cl((a[i]-.5)*1.9+.5)*255;d[i*4+1]=cl((b[i]-.5)*1.8+.5)*255;d[i*4+2]=R[i%65536]*255;d[i*4+3]=(1-Math.abs(a[i]*2-1)*2.2>0?1-Math.abs(a[i]*2-1)*2.2:0)*255;
  const x=i%n,y=i/n|0,s=9,gx=(b[y*n+(x+1)%n]-b[y*n+(x+n-1)%n])*s,gy=(b[((y+1)%n)*n+x]-b[((y+n-1)%n)*n+x])*s;e[i*4]=cl(.5+gx*.5)*255;e[i*4+1]=cl(.5+gy*.5)*255;e[i*4+2]=b[i]*255;e[i*4+3]=255}
  U.uNoise.value=dtex(d,n);U.uBump.value=dtex(e,n)}
@@ -41,7 +46,7 @@ varying vec3 vW;uniform sampler2D uMask,uNrm,uNrmF,uNoise,uBump;uniform float uS
 #ifdef KICK
 varying float vDye;
 #endif
-float gBake,gGl,gSky,gBo,gAO;uniform sampler2D uRkD,uRkN,uSnN;
+float gBake,gGl,gSky,gBo,gAO;uniform sampler2D uRkD,uRkN,uSnN;uniform float uCloud;
 vec3 h33(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
 `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 {
@@ -108,7 +113,7 @@ vec3 h33(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return
  vec3 bw=vec3(bump.x,0.,bump.y);vec2 rb=-(tA.xy-.5)*1.9*kn-(tB.xy-.5)*2.3;vec3 rw=an3.y>max(an3.x,an3.z)?vec3(rb.x,0.,rb.y):an3.x>an3.z?vec3(0.,rb.y,rb.x):vec3(rb,0.);bw=mix(bw,rw,rock);
  wn=normalize(wn-bw*(1.-.5*ff));
  normal=normalize((viewMatrix*vec4(wn,0.)).xyz);
- gBake=m.a;
+ gBake=m.a;{vec2 cq=(vW.xz-uSun.xz/max(uSun.y,.25)*vW.y)*.00023+uTime*vec2(.0011,.0005);float cn=texture2D(uNoise,cq).x*.7+texture2D(uNoise,cq*3.1).y*.3;gBake*=1.-uCloud*smoothstep(.53,.66,cn);}
  // ice-crystal glints
  float lod=max(ds*.0035,.012);float lv=exp2(floor(log2(lod)));vec3 cell=floor(vW/lv);vec3 h=h33(cell);vec3 gn=normalize(wn*.75+(h-.5)*1.7);
  vec3 H=normalize(V+uSun);gGl=pow(max(dot(gn,H),0.),260.)*step(.55,h.x)*(1.-rock)*(1.-ff)*(1.-smoothstep(25.,110.,ds));
@@ -134,14 +139,17 @@ export class World{
   const dec=(o,n,lo,hi)=>{const H=new Float32Array(n*n),k=(hi-lo)/65535;for(let y=0;y<n;y++){let a=0;for(let x=0;x<n;x++){const i=y*n+x;a=(a+(b[o+i]|(b[o+n*n+i]<<8)))&65535;H[i]=lo+a*k}}return H};
   this.H=dec(0,N,this.lo,this.hi);this.F=dec(2*n2,this.FN,this.flo,this.fhi);const mo=2*n2+2*f2;
   this.mp=b.slice(mo,mo+n2);this.mf=b.slice(mo+n2,mo+2*n2);this.mg=b.slice(mo+2*n2,mo+3*n2);
-  this.k=(N-1)/this.S;this.hd=this.S/2;this.clr=new Uint8Array(n2);
+  this.noise=NA;this.k=(N-1)/this.S;this.hd=this.S/2;this.clr=new Uint8Array(n2);
   for(const r of this.routes)this.each(r.p,3,(x,z)=>this.mark(x,z,7));for(const q of this.b)this.mark(q[0],q[1],Math.max(q[2],q[3])*.6+3);
   for(const l of this.lifts)this.each(l.p,4,(x,z)=>this.mark(x,z,7));
   const M=new Uint8Array(n2*4),Q=new Uint8Array(n2*4),H=this.H;for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x,xa=x?i-1:i,xb=x<N-1?i+1:i,ya=y?i-N:i,yb=y<N-1?i+N:i,nx=(H[xa]-H[xb])/8,nz=(H[ya]-H[yb])/8,l=1/Math.hypot(nx,1,nz);Q[i*4]=(nx*l*.5+.5)*255;Q[i*4+1]=(l*.5+.5)*255;Q[i*4+2]=(nz*l*.5+.5)*255;Q[i*4+3]=255;M[i*4]=this.mp[i];M[i*4+1]=this.clr[i]?this.mf[i]*.25:this.mf[i];M[i*4+2]=this.mg[i];M[i*4+3]=255}
   this.M=M;this.Qd=Q;const mt=dtex(M,N),nt=dtex(Q,N);mt.wrapS=mt.wrapT=nt.wrapS=nt.wrapT=T.ClampToEdgeWrapping;U.uMask.value?.dispose();U.uNrm.value?.dispose();U.uMask.value=mt;U.uNrm.value=nt;U.uS.value=this.S;
   // tree line from the real forest mask
   const hs=[];for(let i=0;i<n2;i+=37)if(this.mf[i]>128)hs.push(H[i]);hs.sort((a,b)=>a-b);U.uTreeY.value=hs.length>50?hs[hs.length*.97|0]:this.lo-500;
-  prog&&prog(.6);this.features=[];this.rails=[];this.placeFeatures();this.buildFeatures();this.buildFar();this.buildVillage();this.buildLifts();this.cells=new Map();prog&&prog(.7)}
+  prog&&prog(.6);
+  // keep the steepest stretch of each run (up to 2.6 km): no long flat traverses
+  for(const r of this.routes){const h=r.p.map(q=>this.spl(H,N,(q[0]+this.hd)*this.k,(q[1]+this.hd)*this.k)),c=[0];for(let i=1;i<r.p.length;i++)c.push(c[i-1]+Math.hypot(r.p[i][0]-r.p[i-1][0],r.p[i][1]-r.p[i-1][1]));const good=[0];for(let i=1;i<h.length;i++){const d=h[i-1]-h[i],l=c[i]-c[i-1];good.push(good[i-1]+Math.min(d,l*.5)-l*.085)}let b=-1e9,A=0,B=h.length-1;for(let i=0;i<h.length-20;i+=2)for(let j=i+20;j<h.length;j+=2){const l=c[j]-c[i];if(l>2600)break;const s=(good[j]-good[i])*(i<4?1.12:1)+Math.min(l,1500)*.05;if(s>b){b=s;A=i;B=j}}r.p=r.p.slice(A,B+1);r.l=Math.round(c[B]-c[A]);r.dr=Math.round(h[A]-h[B])}
+  this.features=[];this.rails=[];this.placeFeatures();this.buildFeatures();this.buildFar();this.buildVillage();this.buildLifts();this.cells=new Map();prog&&prog(.7)}
  clear(){for(const n of this.nodes.values())n.mesh?.geometry.dispose();this.nodes.clear();this.queue=[];const kids=[...this.g.children];for(const o of kids){this.g.remove(o);o.traverse?.(c=>{if(c.geometry&&!c.userData.keep)c.geometry.dispose()})}}
  each(p,st,f){for(let i=0;i<p.length-1;i++){const [a,b]=p[i],[c,d]=p[i+1],l=Math.hypot(c-a,d-b),n=Math.ceil(l/st);for(let k=0;k<n;k++)f(a+(c-a)*k/n,b+(d-b)*k/n)}}
  mark(x,z,r){const N=this.N,c=this.S/N,a=Math.floor((x-r+this.hd)/c),b=Math.floor((x+r+this.hd)/c),d=Math.floor((z-r+this.hd)/c),e=Math.floor((z+r+this.hd)/c);for(let j=Math.max(0,d);j<=Math.min(N-1,e);j++)for(let i=Math.max(0,a);i<=Math.min(N-1,b);i++)this.clr[j*N+i]=1}

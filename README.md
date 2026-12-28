@@ -2,7 +2,11 @@
 
 Freestyle skiing on six real mountains: Chamonix, Zermatt, Kitzbühel, Verbier, Whistler and Jackson Hole.
 
-![Kitzbühel](shots/kitzbuhel.jpg)
+![The rider](shots/rider.jpg)
+
+**Freestyle**, **Race** and **Avalanche** on every run, with three difficulty levels and stars to earn.
+
+![Avalanche](shots/avalanche.jpg)
 
 ## Play
 - **Android:** [download FallLine.apk](https://github.com/arthurlemaitre48-hue/fall-line-ski/raw/gh-pages/FallLine.apk), then open it.
