@@ -33,7 +33,7 @@ export async function boot(id,j,b){Object.assign(world,{g:{add:nop,remove:nop},c
  world.H=H;const mo=2*n2+2*world.FN**2;world.mp=b.slice(mo,mo+n2);world.mf=b.slice(mo+n2,mo+2*n2);world.k=(N-1)/world.S;world.hd=world.S/2;world.clr=new Uint8Array(n2);
  world.setupPark(structuredClone(PARKS_[id]));world.features=[];world.rails=[];world.placeFeatures();world.warm=nop}
 ${src.slice(a, b)}
-export const g={P,G,K,SP,world,step,spawn,crash,V,T,IO,LOG,wrap,cl,lerp,label:()=>EL.trick?.textContent||"",TW,PRE,get ttl(){return ttl},get inp(){return inp},set inp(v){inp=v}};
+export const g={P,G,K,SP,world,step,spawn,crash,V,T,IO,LOG,wrap,cl,lerp,label:()=>EL.trick?.textContent||"",TW,PRE,setSpin(w){P.wy=w;P.wx=P.wz=0;setL()},get ttl(){return ttl},get inp(){return inp},set inp(v){inp=v}};
 `,
   );
   const out = `${dir}/out-${place}.mjs`;

@@ -973,7 +973,6 @@ function takeoff(pop = 0) {
   G.nf = 0;
   G.inv = 0;
   G.top = P.pos.y;
-  G.y0 = P.pos.y;
   G.grab = null;
   G.grabs = [];
   G.shT = 0;
@@ -1100,7 +1099,7 @@ function land(gr) {
     P.lb = s * es * 0.5;
     P.lbv = s * es * 1.75;
   }
-  P.th = cl(ro, -0.7, 0.7) - (P.lb || 0) * LB;
+  P.th = cl(ro + (P.tilt || 0), -0.9, 0.9) - (P.lb || 0) * LB;
   P.tv = 0;
   P.q = -imp;
   P.sv = cl(wy * 0.8, -5, 5) * Math.min(1, G.air * 1.6);
@@ -1186,7 +1185,6 @@ function tryRail() {
       const S = r.cum[i - 1] + s;
       if ((vs > 0 && S > r.len - 0.7) || (vs < 0 && S < 0.7)) continue;
       G.on = G.air > 0.35 && Math.abs(G.spin) > 1.2 ? Math.round(Math.abs(G.spin) / (Math.PI / 2)) * 90 : 0;
-      G.onS = Math.sign(G.spin);
       P.st = "rail";
       P.rail = { r, s: cl(S, 0.02, r.len - 0.02), v: vs, off: V(cx, cy, cz), h: null };
       G.railT = 0;
@@ -1362,9 +1360,7 @@ function railStep(I, pop, dt) {
   }
   if (pop || (q.v > 0 ? q.s >= r.len : q.s <= 0) || Math.abs(q.v) < 0.4) {
     const nm = railName(),
-      hadOn = G.on ? G.onS : 0,
       rs = P.rs;
-    G.pend = nm;
     p.y += 0.05;
     takeoff(pop);
     if (pop) v.y += (0.7 + 1.9 * pop) * K.pop;
@@ -1373,7 +1369,6 @@ function railStep(I, pop, dt) {
     P.rail = null;
     P.rcd = 0.4;
     label(nm, 1);
-    P.pz = hadOn;
   }
 }
 // returns true when the air ended in this step
@@ -1498,7 +1493,7 @@ function airStep(I, pop, dt) {
   p.addScaledVector(v, dt);
   const tuck = tucked();
   P.crouch = lerp(P.crouch, G.grab ? 1.06 : G.air < 0.22 && P.popped ? -0.04 : 0.2 + 0.85 * tuck, damp(7, dt));
-  P.tilt = P.th = (P.tilt || 0) * Math.exp(-5 * dt);
+  P.tilt = P.th = (P.tilt || 0) * Math.exp(-(0.5 + 7 * ss(0.1, 0.5, G.air)) * dt); // a hop in the middle of a turn keeps the lean
   P.N = 0;
   if (!P.rcd && tryRail()) return true;
   if (p.y <= world.height(p.x, p.z)) {
@@ -1562,8 +1557,9 @@ function groundStep(I, pop, dt) {
   // ---- sideways grip
   const edged = cl(ae * 3 + P.stop + Math.abs(P.th || 0) * 2),
     mu = lerp(lerp(SKI.flat, lerp(SKI.soft, SKI.hard, pi) * K.grip, edged) * (1 - 0.35 * out), 0.1, but),
-    dl = Math.min(Math.abs(l), mu * N * dt);
+    dl = Math.min(Math.abs(l), mu * N * dt * lerp(1, Math.abs(l) / Math.max(sp, 0.1), P.stop));
   l -= Math.sign(l) * dl;
+  a -= Math.sign(a) * Math.min(Math.abs(a), (mu * N * dt * P.stop * Math.abs(a)) / Math.max(sp, 0.1)); // in a hockey stop you slide on straight
   P.N = lerp(P.N ?? g, Math.hypot(N, dl / dt), damp(40, dt)); // what the legs carry, turning force included
   // ---- steering. yaw grows to the left, so a right turn is negative
   const vy = Math.atan2(f.x * a + side.x * l, f.z * a + side.z * l),
@@ -1608,9 +1604,9 @@ function groundStep(I, pop, dt) {
   // ---- balance. Leaning on the stick shifts the weight fore and aft; against a fall it gives the legs more to push with
   const pt = Math.asin(cl(f.y * (back ? -1 : 1), -1, 1)),
     dp = cl((pt - (P.pp ?? pt)) / dt, -6, 6),
-    legs = TIP * (1 + 0.45 * cl(K.land)) * (1 + 0.12 * (P.low || 0)),
-    catchF = I.ly * P.bf < 0 ? 2.8 * Math.abs(I.ly) : 0,
-    catchS = lx * (P.lb || 0) < 0 ? 2.8 * ax : 0;
+    legs = TIP * (0.98 + 0.3 * cl(K.land)) * (1 + 0.12 * (P.low || 0)),
+    catchF = I.ly * P.bf < 0 ? 4 * Math.abs(I.ly) : 0,
+    catchS = lx * (P.lb || 0) < 0 ? 4 * ax : 0;
   P.pp = pt;
   P.bf = P.bf || 0;
   P.bfv = hold(P.bf, P.bfv || 0, I.ly * 0.45 * (1 - P.stop), legs + catchF, dt);
