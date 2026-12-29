@@ -5,13 +5,15 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter,map_coordinates
 here=os.path.dirname(os.path.abspath(__file__));sp=importlib.util.spec_from_file_location('hdr',here+'/hdr.py');hdr=importlib.util.module_from_spec(sp);sp.loader.exec_module(hdr)
 # name: file, dome rows down to this elevation, sun elevation in the game, exposure target for the median, saturation, tint
-K=dict(day=('table_mountain_1_puresky',-3,None,.42,1.25,(1,1,1)),gold=('belfast_sunset_puresky',-3,None,.40,1.3,(1.03,.98,1.0)),night=('rogland_clear_night',23,(150,40),.035,.35,(.62,.86,1.25)))
+K=dict(day=('table_mountain_1_puresky',-3,None,.42,1.25,(1,1,1)),gold=('belfast_sunset_puresky',-3,None,.40,1.12,(1.05,.96,1.0)),night=('rogland_clear_night',23,(150,40),.035,.35,(.62,.86,1.25)))
 o={}
 for n,(f,lo,fix,med,sat,ti) in K.items():
   im=hdr.read(next(q for q in(f'{d}/{f}.hdr' for d in sys.argv[1:]) if os.path.exists(q)));h,w=im.shape[:2];el,az,mx=hdr.sun(im)
   if fix:az,el=fix
   rows=int((90-lo)/180*h);im=im[:rows];l=im@np.array([.2126,.7152,.0722],np.float32);im=np.clip(l[...,None]+(im-l[...,None])*sat,0,None)*np.array(ti,np.float32)
   e=(90-(np.arange(rows)+.5)/h*180);im=im*med/np.median(l[(e>3)]);
+  if n=='gold':
+    l2=(im@np.array([.2126,.7152,.0722],np.float32))[...,None];k=np.clip((l2-.55)/1.6,0,1)*.85;im=im*(1-k)+l2*np.array([1.36,.93,.66],np.float32)*k
   if n=='night':
     # city glow and haze go, stars stay
     b=np.stack([gaussian_filter(im[...,c],(26,26),mode=('nearest','wrap')) for c in range(3)],-1);st=np.clip(im-b*1.12,0,None);lb=b@np.array([.3,.6,.1],np.float32);b=b/lb[...,None]*np.minimum(lb,.10)[...,None]*.6;im=b*.75+np.minimum(st*1.6,1.6)

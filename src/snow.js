@@ -108,9 +108,9 @@ ${LIGHT}`,
  #endif
  #if !defined(FAR)&&!defined(BLD)
  // the groomer: 5.2 m passes along the hill, each one its own run of the machine
- float cx=(p.x+1.7*sin(p.y*.0171)+.6*sin(p.y*.049+1.3))/5.2,ci=floor(cx),hs=fract(sin(ci*91.7)*437.58);vec2 cu=vec2(cx,p.y*.0962);
+ float tone;float cx=(p.x+1.7*sin(p.y*.0171)+.6*sin(p.y*.049+1.3))/5.2,ci=floor(cx),hs=fract(sin(ci*91.7)*437.58);vec2 cu=vec2(cx,p.y*.0962);
  vec2 dX=dFdx(cu),dY=dFdy(cu);
- float wear=smoothstep(.46,.70,n1.y*.42+d3.z*.22+n1.x*.12+m.b*.85*piste+hs*.12);
+ float wear=smoothstep(.42,.60,n1.y*.46+d3.z*.16+n1.x*.14+m.b*.7*piste+(hs-.5)*.22-.02);
  float chop=mix(smoothstep(.50,.72,n1.x*.7+n1.y*.35)*.85,wear,piste);
  #ifdef KICK
  wear=.12;chop=0.;
@@ -118,10 +118,13 @@ ${LIGHT}`,
  #ifdef TRACK
  wear=1.;chop=0.;
  #endif
- if(piste*(1.-wear)>.02){vec3 co=textureGrad(uCo,cu+vec2(0.,hs*7.31),dX,dY).xyz;float k=piste*(1.-wear*.92);b=mix(b*(1.-.72*k),co.xy-.5,k*.62)+(co.xy-.5)*k*.42;b+=vec2(hs-.5,step(.5,hs)-.5)*.13*k;cav=mix(cav,co.z,k*.75);}
- if(chop>.02){vec2 cq=vec2(p.x*.9903+p.y*.1392,-p.x*.1392+p.y*.9903)*.151;vec3 ch=textureGrad(uSC,cq,dFdx(cq),dFdy(cq)).xyz;b=mix(b,(ch.xy-.5)*1.05+b*.35,chop);cav=mix(cav,ch.z,chop*.8);}
+ tone=1.;if(piste*(1.-wear)>.02){vec3 co=textureGrad(uCo,cu+vec2(0.,hs*7.31),dX,dY).xyz;float k=piste*(1.-wear*.95),fd=k*(1.-.55*smoothstep(30.,130.,ds));b=mix(b,b*.4,k)+dr*.5*k+(co.xy-.5)*fd*(.75+.5*n1.x);b+=vec2(hs-.5,step(.5,hs)-.5)*.13*k;cav=mix(cav,co.z,k*.75);}
+ if(chop>.02){vec2 cq=vec2(p.x*.9903+p.y*.1392,-p.x*.1392+p.y*.9903)*.151;vec3 ch=textureGrad(uSC,cq,dFdx(cq),dFdy(cq)).xyz;b=mix(b,(ch.xy-.5)*1.05+b*.35,chop);cav=mix(cav,ch.z,chop*.8);tone=1.-.085*chop*piste;}
  #endif
- b+=dr*.42;vec3 sc=vec3(.92,.935,.955)*(.74+.44*cav)*(.90+.20*d3.z);float rough=.62,ice=0.;
+ b+=dr*.62;vec3 sc=vec3(.92,.935,.955)*(.74+.44*cav)*(.90+.20*d3.z);float rough=.62,ice=0.;
+ #if !defined(FAR)&&!defined(BLD)
+ sc*=tone*(1.+(hs-.5)*.07*piste*(1.-wear));
+ #endif
  #ifdef KICK
  ice=smoothstep(.35,.95,vDye>0.?0.:cav*0.+n1.y)*.0;
  #endif
@@ -142,15 +145,18 @@ ${LIGHT}`,
   #endif
   vec2 wp=(n1.xy-.5)*.12;float tl=(texture2D(uNoise,p*.0009).x-.5)*1.5;mat2 tR=mat2(cos(tl),sin(tl),-sin(tl),cos(tl));vec2 ua=vW.zy*s1+wp,ub=vW.xy*s1+wp,va=tR*(vW.zy*s2)+wp*1.7,vb=tR*(vW.xy*s2)+wp*1.7;vec2 ax=dFdx(ua),ay=dFdy(ua),bx=dFdx(ub),by=dFdy(ub),cx1=dFdx(va),cy1=dFdy(va),dx1=dFdx(vb),dy1=dFdy(vb);
   vec3 A,B;if(wx>.5){A=textureGrad(uRB,ua,ax,ay).xyz;B=textureGrad(uRA,va,cx1,cy1).xyz;}else{A=textureGrad(uRB,ub,bx,by).xyz;B=textureGrad(uRA,vb,dx1,dy1).xyz;}
-  float fb=1.-smoothstep(900.,4000.,ds);B.xy=(B.xy-.5)*tR+.5;vec2 t1=(A.xy-.5)*2.,t2=(B.xy-.5)*1.7*(.35+.65*fb);
+  float fb=1.-smoothstep(900.,4000.,ds);B.xy=(B.xy-.5)*tR+.5;vec2 t1=(A.xy-.5)*2.9,t2=(B.xy-.5)*2.3*(.35+.65*fb);
   vec3 rn=wx>.5?vec3(0.,t1.y+t2.y,t1.x+t2.x):vec3(t1.x+t2.x,t1.y+t2.y,0.);vec3 rw=normalize(wn+rn*.95);
   float lum=A.z*.62+B.z*.38;
-  float led=(A.y-.5)*.50+(B.y-.5)*.42+(.45-lum)*.16,hold=st+led+conc*.36+(n1.x-.5)*.20+.10;
+  float led=(A.y-.5)*.50+(B.y-.5)*.42+(.45-lum)*.16,hold=st+led+conc*.40+(n1.x-.5)*.20+.16;
+  #ifdef FAR
+  hold+=.03;
+  #endif
   #ifdef BLD
   hold=wn.y*.95-.12+led*.5;
   #endif
   rk=1.-smoothstep(.655,.715,hold);rk*=1.-smoothstep(.2,.7,piste);
-  vec3 rc=mix(vec3(.022,.026,.036),vec3(.235,.235,.245),smoothstep(.12,.85,lum));rc=mix(rc,rc*vec3(1.14,1.,.84),smoothstep(.5,.8,n1.y)*.5);
+  vec3 rc=mix(vec3(.016,.020,.030),vec3(.285,.28,.285),smoothstep(.16,.80,lum));rc=mix(rc,rc*vec3(1.14,1.,.84),smoothstep(.5,.8,n1.y)*.5);
   // powder dusting on rough rock
   rc=mix(rc,vec3(.62,.65,.70),smoothstep(.55,.95,hold+.12)*.30);
   sc=mix(sc*(1.-.10*smoothstep(.80,.66,hold)),rc,rk);rough=mix(rough,.88,rk);gAO=mix(1.,.45+.75*A.z,rk);

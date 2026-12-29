@@ -42,14 +42,15 @@ def go(id):
   rg=ridged(wx,wz,sd+20,7,1/1300.,.45,1.25);hard=noise(wx/520,wz/520,sd+4)*.5+.5;fr=noise(wx/210,wz/210,sd+5)
   zb=nh*ss(700,60,d)+(base+90)*(1-ss(700,60,d));zb=zb*(1-val)+(base-50*ss(j['L']+300,1500,Z)-260*ss(1200,5200,Z))*val
   tw=ss(.18,.62,noise(wx/330,wz/330,sd+8))*ss(90,260,d)*ss(1500,700,d)*(1-val);M=zb+env*mas*hg*(1350*(rg-.13)+60*fr)+tw*(95+60*fr)*hg;M=beds(M,X,Z,fr,95.,ss(.40,.70,hard)*4.6*ss(.05,.4,env))
-  W=ss(60,260,d)*(1-.8*val);S=.86+.95*ss(.3,.75,hard);F,A=run(M,W,S,dx,520000,64,2,.55,4);return j,H,F,A
+  W=ss(60,260,d)*(1-.8*val);S=.86+.95*ss(.3,.75,hard);F,A=run(M,W,S,dx,520000,64,2,.55,4);gy,gx=np.gradient(gaussian_filter(F,2),dx);g=ss(.35,.9,np.hypot(gx,gy))*ss(200,600,d)
+  F=F+g*(62*(ridged(wx,wz,sd+60,5,1/310.,.52,1.1)-.42));return j,H,F,A
 # finer pass around the park at 4 m
 def fine(j,H,F,id):
   sd=seeds[id];n=512;FS=j['S'];X,Z=grid(n,FS);M=F.shape[0];Z0=map_coordinates(F,[(Z/j['FS']+.5)*M-.5,(X/j['FS']+.5)*M-.5],order=3)
   d=wild(X,Z,j);nh=near(H,j,X,Z);w=ss(110,300,d);gy,gx=np.gradient(gaussian_filter(Z0,3),4);g=ss(.35,.95,np.hypot(gx,gy))
   wx=X+16*noise(X/90,Z/90,sd+31);wz=Z+16*noise(X/90,Z/90,sd+32);hard=noise(wx/230,wz/230,sd+14)*.5+.5;fr=noise(wx/60,wz/60,sd+15)
   Z1=Z0+g*(34*(ridged(wx,wz,sd+40,4,1/230.,.45,1.2)-.4));Z1=beds(Z1,X,Z,fr,34.,ss(.42,.66,hard)*4.4*g)
-  Z1=nh*(1-w)+Z1*w;edge=ss(0,60,FS/2-np.maximum(np.abs(X),np.abs(Z)));N,A=run(Z1,w*edge*(.25+.75*g),1.05+1.5*ss(.35,.7,hard),4.,170000,60,1,.5,3);return N,A
+  Z1=nh*(1-w)+Z1*w;edge=ss(0,60,FS/2-np.maximum(np.abs(X),np.abs(Z)));N,A=run(Z1,w*edge*(.25+.75*g),1.05+1.5*ss(.35,.7,hard),4.,170000,60,1,.5,3);N=N+w*edge*g*(17*(ridged(wx+N*.35,wz-N*.2,sd+70,4,1/64.,.55,1.1)-.42));return N,A
 def q2(a,st):
   q=np.round((a-a.min())/st).astype(np.int32);p=q.copy();p[1:,1:]=q[1:,1:]-q[1:,:-1]-q[:-1,1:]+q[:-1,:-1];p[0,1:]=q[0,1:]-q[0,:-1];p[1:,0]=q[1:,0]-q[:-1,0];p=(p&65535).astype(np.uint16);return (p&255).astype(np.uint8).tobytes()+(p>>8).astype(np.uint8).tobytes(),float(a.min())
 if __name__=='__main__':

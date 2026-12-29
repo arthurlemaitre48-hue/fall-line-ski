@@ -63,16 +63,10 @@ float shadow4(sampler2D m,vec2 ms,float bias,vec4 c){vec3 s=c.xyz/c.w;s.z+=bias;
 return mix(mix(step(s.z,unpackRGBAToDepth(texture2D(m,q))),step(s.z,unpackRGBAToDepth(texture2D(m,q+e.xy))),f.x),mix(step(s.z,unpackRGBAToDepth(texture2D(m,q+e.yx))),step(s.z,unpackRGBAToDepth(texture2D(m,q+e.xx))),f.x),f.y);}
 #endif`,
 );
-// alpha of opaque surfaces carries reflectivity for the screen-space reflection pass
 export function fx(m, fn) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     fn && fn(s);
-    if (m.isMeshStandardMaterial && !m.alphaToCoverage)
-      s.fragmentShader = s.fragmentShader.replace(
-        "#include <dithering_fragment>",
-        "#include <dithering_fragment>\n{float rs=1.-roughnessFactor;gl_FragColor.a=clamp(rs*rs*mix(.55,1.,metalnessFactor)*smoothstep(.55,.3,roughnessFactor),0.,1.);}",
-      );
   };
   m.customProgramCacheKey = () => (fn ? fn.toString() : "") + JSON.stringify(m.defines || {});
   return m;
@@ -1129,7 +1123,7 @@ export class World {
         return A;
       };
     // the valley below the park fills with cloud up to here
-    this.sea = this.H[(this.N - 40) * this.N + (this.N >> 1)] - 35;
+    this.sea = this.H[(this.N - 40) * this.N + (this.N >> 1)] + 10;
     this.F = un(256, q.n, q.lo, q.st);
     this.FN = q.n;
     const m = un(256 + 2 * q.n * q.n, q.m, q.mlo, q.mst),
