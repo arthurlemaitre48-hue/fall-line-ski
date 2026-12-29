@@ -4,7 +4,7 @@ const g = await load(REF),
   { P, G, wrap, cl } = g,
   D = 57.3,
   pr = (...a) => console.log(...a);
-const A = { x: 150, z: -440 };
+const A = { x: +(process.env.AX ?? 0), z: +(process.env.AZ ?? -440) };
 const hd = () => Math.atan2(P.vel.x, P.vel.z);
 pr("== " + (REF || "work"));
 // ---- raw cost
@@ -94,7 +94,7 @@ for (const sp of [20, 45, 75])
 }
 // ---- hands off down the lines
 for (const [n, x, z, sp] of [
-  ["piste", 150, -440, 40],
+  ["piste", A.x, A.z, 40],
   ["M line", -70, -425, 46],
   ["S line", -112, -425, 36],
   ["XL line", -18, -425, 74],
@@ -172,7 +172,8 @@ for (const [n, x, z, sp] of [
     { ...A, sp: 40 },
     (t) => ({ lt: t < 0.5 ? 0 : t < 1 ? 0.5 : 1 }),
     (t) => {
-      if ([0.5, 0.55, 0.6, 0.7, 0.8, 0.98, 1.05, 1.1, 1.2, 1.4, 1.8].some((q) => Math.abs(q - t) < 0.0084)) L.push(`${t.toFixed(2)}:${P.crouch.toFixed(2)}`);
+      if ([0.5, 0.55, 0.6, 0.7, 0.8, 0.98, 1.05, 1.1, 1.2, 1.4, 1.8].some((q) => Math.abs(q - t) < 0.0084))
+        L.push(`${t.toFixed(2)}:${P.crouch.toFixed(2)}`);
     },
     2,
   );
