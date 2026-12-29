@@ -115,8 +115,9 @@ h1 {
 .lock .sk {
   left: calc(var(--lock) * 0.3137);
   width: calc(var(--lock) * 0.1467);
-  top: calc(3.2rem + var(--lock) * 0.1);
+  top: calc(3.2rem + var(--lock) * 0.003);
   bottom: 0;
+  border-top: 0.38rem solid #fff;
 }
 .mm {
   position: absolute;
@@ -130,7 +131,6 @@ h1 {
   font: 400 3rem/4.4rem Wide;
   letter-spacing: -0.02em;
   white-space: nowrap;
-  text-shadow: var(--cut);
   min-height: 44px;
 }
 .it.on {
@@ -145,25 +145,39 @@ h1 {
   font-weight: 700;
   font-size: 1.6rem;
   white-space: nowrap;
-  text-shadow: var(--cut);
   visibility: hidden;
   min-height: 44px;
 }
 .on + #spot {
   visibility: visible;
 }
+/* the pause sign itself */
 #pause .sk {
+  left: 0;
   top: 0;
+  border: 0;
 }
 #pause .mm {
-  top: 6rem;
+  left: calc(var(--lock) * 0.193);
+  top: 5.4rem;
+}
+
+/* the die-cut edge */
+:is(.mm .it, #spot, #trick b, #note, #lift, #rnm, #touch button) {
+  text-shadow: var(--cut);
+}
+.cut :is(.mm .it, #spot, #trick b, #note, #lift, #rnm, #touch button) {
+  text-shadow: none;
+  -webkit-text-stroke: 0.26em #fff;
+  paint-order: stroke fill;
+  stroke-linejoin: round;
 }
 
 /* paper */
 .page {
   position: absolute;
   inset: 0 auto 0 0;
-  width: 42vw;
+  width: max(42vw, 33rem);
   background: var(--paper);
   display: flex;
   flex-direction: column;
@@ -187,7 +201,7 @@ h1 {
 .sc {
   flex: 1;
   margin: 1.5rem 0 0.6rem;
-  overflow-y: auto;
+  overflow: hidden auto;
   touch-action: pan-y;
   scrollbar-width: none;
 }
@@ -204,7 +218,7 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  min-height: 2.5rem;
+  min-height: 2.25rem;
   cursor: pointer;
 }
 .page .bk {
@@ -216,10 +230,10 @@ h1 {
   white-space: nowrap;
 }
 .gap {
-  margin-top: 0.8rem;
+  margin-top: 0.5rem;
 }
 #sets {
-  font-size: 1.45rem;
+  font-size: 1.4rem;
 }
 #sets .it {
   min-height: 3.5rem;
@@ -259,14 +273,15 @@ h1 {
   width: 2.2rem;
   text-align: center;
   font-size: 1.7rem;
-  line-height: 2.5rem;
+  line-height: 2rem;
+  padding-bottom: 0.25rem;
   color: var(--dim);
 }
 .step.on u {
   color: var(--red);
 }
 .col .v {
-  height: 2.5rem;
+  height: 2.25rem;
   align-items: center;
 }
 .sw {
@@ -290,17 +305,26 @@ h1 {
 .sl {
   position: relative;
   flex: 1;
-  height: 2.5rem;
+  height: 2.25rem;
   touch-action: none;
   background: linear-gradient(currentColor, currentColor) 0 50%/100% 2px no-repeat;
 }
 .sl i {
   position: absolute;
-  top: 0.575rem;
+  top: 0.45rem;
   width: 1.1rem;
   height: 1.35rem;
   margin-left: -0.55rem;
   background: linear-gradient(90deg, currentColor 38%, #fff 0 62%, currentColor 0);
+}
+
+/* narrow, so the rider stays in view while you change the snow under them */
+#tweak .page {
+  width: max(40vw, 27.5rem);
+  padding-right: 1.6rem;
+}
+#tweak .num .v {
+  flex-basis: 50%;
 }
 
 /* controls */
@@ -399,7 +423,6 @@ body:not([data-v="hud"]) #say {
 }
 #trick b {
   font-weight: 400;
-  text-shadow: var(--cut);
 }
 #trick i {
   position: relative;
@@ -460,7 +483,6 @@ body:not([data-v="hud"]) #say {
   font-weight: 700;
   font-size: 1.6rem;
   line-height: 1.2;
-  text-shadow: var(--cut);
   height: 0;
   opacity: 0;
 }
@@ -479,7 +501,6 @@ body:not([data-v="hud"]) #say {
   transform: translateX(-50%);
   font-weight: 700;
   font-size: 1.6rem;
-  text-shadow: var(--cut);
   pointer-events: auto;
   padding: 0.6rem 1rem;
 }
@@ -494,6 +515,7 @@ kbd {
   background: var(--ink);
   color: #fff;
   text-shadow: none;
+  -webkit-text-stroke: 0;
 }
 kbd::before {
   content: attr(data-p);
@@ -545,7 +567,6 @@ body[data-in="touch"] kbd {
   top: 2.6rem;
   font: 400 2.2rem/1 Wide;
   letter-spacing: -0.02em;
-  text-shadow: var(--cut);
 }
 #rep.off {
   display: none;
@@ -599,6 +620,7 @@ body[data-in="touch"] kbd {
   bottom: 38%;
 }
 #load .sk i {
+  transform: translateY(-77%);
   transition: transform 0.35s;
 }
 #ln {
@@ -629,18 +651,12 @@ body[data-in="touch"] kbd {
   width: 48px;
   height: 48px;
   pointer-events: auto;
-  background: var(--two) center/30px 26px no-repeat;
-  filter: drop-shadow(0 0 0 #fff);
+  background:
+    var(--two) center/34px 26px no-repeat,
+    #fff;
 }
 body:not([data-touch]) .pz {
   display: none;
-}
-.pz::before {
-  content: "";
-  position: absolute;
-  inset: 7px 8px;
-  background: #fff;
-  z-index: -1;
 }
 #touch {
   position: fixed;
@@ -691,32 +707,37 @@ body:not([data-touch]) .pz {
   position: absolute;
   pointer-events: auto;
   touch-action: none;
-  background: #fff;
+  border: 3px solid #fff;
+  border-radius: 50%;
   text-align: center;
   font-weight: 700;
-  font-size: 16px;
-  width: 84px;
-  height: 52px;
+  font-size: 17px;
+  width: 74px;
+  height: 74px;
 }
 #touch button.on {
-  background: var(--ink);
-  color: #fff;
+  background: #fff;
 }
-.c1,
-.c2 {
-  left: calc(env(safe-area-inset-left) + 14px);
-}
-.c3,
-.c4 {
-  right: calc(env(safe-area-inset-right) + 14px);
-}
+/* an arc over each stick, pop nearest the edge */
 .c1,
 .c3 {
-  top: calc(18% + 60px);
+  top: calc(100% - 236px);
 }
 .c2,
 .c4 {
-  top: 18%;
+  top: calc(100% - 218px);
+}
+.c1 {
+  left: calc(env(safe-area-inset-left) + 14px);
+}
+.c2 {
+  left: calc(env(safe-area-inset-left) + 100px);
+}
+.c3 {
+  right: calc(env(safe-area-inset-right) + 14px);
+}
+.c4 {
+  right: calc(env(safe-area-inset-right) + 100px);
 }
 #touch .c5 {
   left: 50%;
@@ -724,6 +745,10 @@ body:not([data-touch]) .pz {
   width: 100px;
   bottom: 14px;
   height: 44px;
+  border: 0;
+}
+body:not([data-v="hud"]) #touch {
+  display: none;
 }
 body[data-touch] #say {
   bottom: auto;

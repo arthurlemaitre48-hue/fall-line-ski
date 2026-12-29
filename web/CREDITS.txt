@@ -1,0 +1,7 @@
+Fall Line, third-party credits
+
+Special Gothic and Special Gothic Expanded One
+  Alistair McCready, The Special Gothic Project Authors
+  https://github.com/AlistairMcCready/Special-Gothic
+  Licence: SIL Open Font License 1.1, in font-licence.txt
+  Files: font.woff2, wide.woff2 (from npm @fontsource-variable/special-gothic 6.0.0 and @fontsource/special-gothic-expanded-one 6.0.0)

@@ -11,7 +11,7 @@ await p.waitForFunction(()=>window.__g&&__g.S.state=='menu',undefined,{timeout:6
 await p.evaluate(()=>{window.T=1;window.adv=s=>{for(let k=0;k<Math.round(s*60);k++){T+=1/60;__g.tick(1/60,T)}};window.ren=()=>__g.comp.render(.016);window.pr=i=>{const B=window.PADS?.buttons[i];if(!B)return;B.pressed=true;B.value=1;adv(.1);B.pressed=false;B.value=0;adv(.06)}});
 const st=async(n,f)=>{if(!want(n))return;try{const r=await p.evaluate(f=>{const r=eval(f);ren();return r},f);if(Array.isArray(r))console.log(...r);await shot(n)}catch(e){console.log('FAIL',n,e.message.slice(0,200))}};
 await st('main',"{let k=0;while(k++<600&&!(__g.P.st=='air'&&__g.G.air>.7))adv(1/60);pr(13);pr(12)}");
-for(const g of(process.env.PG||'park,cust,set,help').split(','))await st(g,`__g.page('main');adv(.1);__g.page('${g}');adv(1)`);
+for(const g of(process.env.PG||'cust,set,help').split(','))await st(g,`__g.page('main');adv(.1);__g.page('${g}');adv(1)`);
 const go="{__g.page('main');adv(.1);__g.start();Object.assign(__g.SP,{x:-70,z:-425,yaw:0,sp:46});__g.spawn();window.__inp=null;adv(.5)}";
 await st('ride',go+"adv(2);window.__inp=null;1");
 await st('trick',go+"let k=0;while(k++<400&&!(__g.P.pos.z>-379))adv(1/60);k=0;while(k++<200&&__g.P.st!='air'){window.__inp={e:{},lt:__g.P.pos.z<-371.5?1:0,rx:1};adv(1/60)}k=0;while(k++<300&&!/ground|crash/.test(__g.P.st)){window.__inp={e:{},rx:0,lb:k>12&&k<60?1:0,lx:k>12&&k<40?.9:0};adv(1/60)}window.__inp=null;adv(.2);[__g.P.st,document.getElementById('trick').textContent]");

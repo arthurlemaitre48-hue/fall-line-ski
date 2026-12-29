@@ -2489,7 +2489,7 @@ function replayClose() {
   show("pause");
 }
 function repUI() {
-  $("rpl").textContent = RS.play ? "Stop" : "Play";
+  $("rpl").textContent = RS.play ? "Pause" : "Play";
   $("rsp").textContent = SPD[RS.sp] + "x";
   $("rcm").textContent = RC[RS.cam];
   $("rky").textContent = rp.keys.length ? "Keyframe " + (rp.keys.length + 1) : "Keyframe";
@@ -2929,6 +2929,8 @@ function page(p) {
   if (p == "help") helpUI();
   UI.open(document.querySelector(`#menu [data-pg="${p}"]`), p != "main" && !(was == "help" || was == "tweak"));
 }
+// a new graphics level needs a fresh start
+const newQ = () => !qp.get("q") && S.q != store.get("q", S.q);
 // B, Esc and the Android back gesture
 function back() {
   if (S.state == "tweak") {
@@ -2953,7 +2955,7 @@ function back() {
   }
   if (S.state == "pause") return pause();
   if (S.state == "menu" && S.page != "main") {
-    if (S.page == "set" && S.q != store.get("q", S.q)) return location.reload();
+    if (S.page == "set" && newQ()) return location.reload();
     page(S.page == "help" ? "set" : "main");
   }
 }
@@ -2963,7 +2965,7 @@ const DIFF = [
     ["Hard", "No assists"],
   ].filter((d) => PRE[d[1]]),
   SKN = ["cycle", ...Object.keys(SKY)],
-  QN = Object.keys(QS),
+  QN = Object.keys(QS).filter((k) => !mob || k != "ultra" || S.q == k),
   cap = (s) => s[0].toUpperCase() + s.slice(1),
   fitI = () => FITS.findIndex((f) => Object.keys(f).every((k) => k == "n" || f[k] == S.look[k])),
   part = (k, n, gap) => ({
@@ -2984,7 +2986,7 @@ UI.rows($("cust"), {
       dress();
     },
   },
-  gear: { n: "On", all: PARTS.gear, get: () => S.look.gear, set: (v) => look("gear", v) },
+  gear: { n: "Riding", all: PARTS.gear, get: () => S.look.gear, set: (v) => look("gear", v) },
   top: part("top", "Top", 1),
   tc: part("tc", "Top colour"),
   ac: part("ac", "Trim"),
@@ -3120,7 +3122,7 @@ async function loadPlace(id) {
   S.place = id;
   show("load");
   const bar = (f) => {
-    $("lb").style.transform = `translateY(${(f - 1) * 100}%)`;
+    $("lb").style.transform = `translateY(${(f - 1) * 77}%)`;
   };
   bar(0.12);
   await new Promise((r) => setTimeout(r, 30));
@@ -3224,7 +3226,7 @@ document.addEventListener("click", (e) => {
       spot: () => nextSpot(1),
       quit: () => Native.quit(),
       menu() {
-        if (S.q != store.get("q", S.q)) return location.reload();
+        if (newQ()) return location.reload();
         toMenu();
       },
       reset() {

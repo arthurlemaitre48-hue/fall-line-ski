@@ -53,7 +53,7 @@ const more = () => {
 };
 // open a list. fresh = start at the top instead of where you left it
 export function open(el, fresh) {
-  if (box != el) cur?.classList.remove("on");
+  document.querySelectorAll(".it.on").forEach((e) => e.classList.remove("on"));
   box = el;
   if (!el) {
     cur = null;
