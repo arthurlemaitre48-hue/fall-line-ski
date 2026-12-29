@@ -309,7 +309,7 @@ export function plan(w, c, i, sun) {
     T0 = e?.T ?? (c.big ? 12 : 0),
     Ld = e?.Ld ?? 18,
     hw = (e?.w ?? 2) / 2,
-    kind = jump ? ["pan", "under", "ride"][i % 3] : i % 2 ? "dolly" : "pan",
+    kind = jump ? ["ride", "pan"][i % 2] : i % 2 ? "dolly" : "pan",
     // where he will be, roughly: in-run, lip, top of the arc, landing
     air = jump ? T0 * 0.16 : 0.9,
     path = [

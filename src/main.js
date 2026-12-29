@@ -1967,26 +1967,22 @@ const mv = {
 };
 function demoList() {
   const L = [],
-    js = world.park.sc.filter((e) => e.k == "jump" && e.h > 2),
+    js = world.park.sc.filter((e) => e.k == "jump" && !e.step && e.T > 6 && e.T < 17),
     rs = world.rails.filter((r) => /rainbow|kink|s|flatdown/.test(r.type) && r.len > 11),
     cs2 = world.park.sc.filter((e) => e.k == "cliff"),
     T = [
-      ["cork", 1],
       ["grab", 1],
-      ["flip", -1],
-      ["spin", -1],
       ["shifty", 1],
       ["grab", -1],
-      ["spin", 1],
     ];
   js.forEach((e, i) =>
     L.push({
       x: e.x,
-      z: e.z - e.R - (e.h > 4 ? 52 : 42),
+      z: e.z - 48,
       l: e.z,
-      sp: e.h > 4 ? 62 : e.h > 3 ? 53 : 46,
-      m: T[i % 7][0],
-      a: T[i % 7][1],
+      sp: Math.round(e.v * 3.6 + 3),
+      m: T[i % 3][0],
+      a: T[i % 3][1],
       e: [e.x + (i % 2 ? 1 : -1) * (e.w / 2 + 4.5), e.z + e.T * 0.75],
       big: 1,
     }),
@@ -2100,7 +2096,7 @@ function demoTick(dt, t) {
   const w = innerWidth > innerHeight;
   if (DM.q.kind == "ride") rig.update(dt, { P, G, ttl, inp: Z, pos: RP, rate: DM.s, view: 0, portrait: !w });
   else film.step(dt, RP, P.vel, DM.s, w);
-  beside(cam, w, 0.15);
+  beside(cam, w, 0.23);
   const n = P.st == "crash" ? "Bail" : P.st == "rail" ? railName() : G.air > 0.75 ? airName() : "";
   if (n) $("dtr").textContent = n;
 }

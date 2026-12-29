@@ -1,5 +1,5 @@
 // screenshots of every screen. usage: node tools/ui.js <prefix> [name,name...]   VP=1280x720 or VP=853x480@2.25 (the Thor's real layout)
-const {chromium}=require('playwright');(async()=>{const o=process.env.OUT||'/tmp/',U=process.env.FL||'http://localhost:8205',[pre='a',only]=process.argv.slice(2),[wh,d]=(process.env.VP||'1280x720').split('@'),[w,h]=wh.split('x').map(Number);
+const {chromium}=require('playwright');(async()=>{const o=process.env.OUT||'/tmp/',U=process.env.FL||'http://localhost:8123',[pre='a',only]=process.argv.slice(2),[wh,d]=(process.env.VP||'1280x720').split('@'),[w,h]=wh.split('x').map(Number);
 const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const c=await b.newContext({viewport:{width:w,height:h},deviceScaleFactor:+(d||1),...(process.env.TOUCH?{hasTouch:true,isMobile:true}:{})});const p=await c.newPage();p.on('pageerror',e=>console.log('ERR',e.stack.slice(0,500)));p.on('console',m=>m.type()=='error'&&console.log('CE',m.text().slice(0,300)));
 await p.addInitScript(t=>{window.__lock=1;window.requestAnimationFrame=()=>0;if(!t){window.PADS={axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0})),connected:true,mapping:'standard'};navigator.getGamepads=()=>[PADS]}},!!process.env.TOUCH);
