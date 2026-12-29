@@ -909,7 +909,7 @@ function airName() {
     f = G.nf || 0,
     D = ["", "", "Double ", "Triple ", "Quad "][f] || "",
     n = [];
-  if (f && s >= 180) n.push(`${D}${G.flip > 0 ? "Rodeo" : "Cork"} ${s}`);
+  if (f && s >= 180) n.push(`${D}${G.fd > 0 ? "Rodeo" : "Cork"} ${s}`);
   else if (f) n.push(`${D}${G.flip > 0 ? "Frontflip" : "Backflip"}`);
   else if (s) n.push(`${G.spin > 0 ? "Left" : "Right"} ${s}`);
   if (G.shT > 0.35 && !s) n.push("Shifty");
@@ -934,9 +934,11 @@ const AIR = {
   look: 0.8, // s before touchdown that balance help starts to level the rider
   cone: 1.25, // rad, further off than this and nothing helps
 };
+// one trigger pulls one leg up and gives most of a tuck, both give all of it
+const tucked = () => 0.65 * Math.max(P.tk[0], P.tk[1]) + 0.35 * Math.min(P.tk[0], P.tk[1]);
 const RB = { L: V(), I: V(13, 3.1, 13) };
 function inertia(open) {
-  const t = open ? 0 : cl((P.tk[0] + P.tk[1]) / 2 + (G.grab ? 0.3 : 0)),
+  const t = open ? 0 : cl(tucked() + (G.grab ? 0.3 : 0)),
     k = 1 - (1 - AIR.tuck) * t;
   RB.I.set(AIR.I[0] * k, AIR.I[1] * k * (open ? 1 : lerp(1, AIR.check, P.chk || 0)), AIR.I[0] * k);
   return RB.I;
@@ -983,7 +985,8 @@ function takeoff(pop = 0) {
   P.wx = f * AIR.flip * K.flip * k - lip + (snow ? cl(P.bf || 0, -0.6, 0.6) * 0.45 * (1 - 0.5 * cl(K.land)) : 0);
   P.wz = 0;
   // cork: shoulders wound, left stick in the lower corner on the same side
-  P.wx -= 2.9 * K.flip * cl((aw - 0.3) * 2.5) * cl((Math.sign(w) * I.lx - 0.1) * 1.8) * cl((-I.ly - 0.15) * 1.8);
+  P.wx -= 2.3 * K.flip * cl((aw - 0.3) * 2.5) * cl((Math.sign(w) * I.lx - 0.1) * 1.8) * cl((-I.ly - 0.12) * 1.4);
+  G.fd = P.wx; // which way the body was thrown over
   P.st = "air";
   P.trm = V();
   setL();
@@ -1002,7 +1005,7 @@ const TOL = {
   back: 0.66, // rad, weight behind the feet
   front: 0.56, // rad, over the toes: less room, the boots stop you
   roll: 0.52, // rad, leaning to a side
-  yaw: 0.86, // rad, skis across the direction of travel
+  yaw: 0.74, // rad, skis across the direction of travel
   hit: 9, // m/s into the slope
   spin: 8.5, // rad/s still turning
 };
@@ -1021,7 +1024,7 @@ function land(gr) {
     off = hv > 2.5 ? (sw ? wrap(raw + Math.PI) : raw) : 0,
     imp = -P.vel.dot(n),
     tg = K.tough * lerp(0.86, 1.17, cl(K.land)) * (P.pipe ? 1.7 : 1),
-    legs = 1 - 0.3 * cl((P.tk[0] + P.tk[1]) / 2 + (G.grab ? 0.6 : 0)), // tucked legs have less room to give
+    legs = 1 - 0.3 * cl(tucked() + (G.grab ? 0.6 : 0)), // tucked legs have less room to give
     fb = pe * (sw ? -1 : 1),
     wy = P.wy || 0,
     big = G.air > 0.3 || !!P.offr;
@@ -1196,8 +1199,8 @@ function tryRail() {
       // bx > 0: leaning to the right of travel, in the picture, on the gauge and in which way the stick must go
       const sx = cx * Math.cos(pth) - cz * Math.sin(pth),
         vp = P.vel.x * Math.cos(pth) - P.vel.z * Math.sin(pth);
-      P.bx = cl((-sx / R) * 0.28, -0.4, 0.4);
-      P.bxv = cl(-vp * 0.25, -0.9, 0.9);
+      P.bx = cl((-sx / R) * 0.4, -0.45, 0.45);
+      P.bxv = cl(-vp * 0.5, -1.2, 1.2);
       P.bal = Math.abs(P.bx);
       P.rs = cl(P.wy * 0.5, -3, 3);
       P.ext = 0;
@@ -1248,21 +1251,21 @@ function popInput(I, dt) {
 const SKI = {
   edge: 0.05, // s, the ankles roll the skis onto the edge about this fast
   rMin: 6.5, // m, the tightest arc a bent park ski draws
-  aMax: 11.8, // m/s2, sideways push a good carve holds: about 1.1 g, or 47 degrees of lean
+  aMax: 14, // m/s2, sideways push a good carve holds: about 1.3 g, or 52 degrees of lean
   lead: 0.06, // rad, the feet point into a new turn by this much as the edge bites, before the body follows
   lean: 9.5, // 1/s, how briskly the body swings across from edge to edge
   skid: 0.52, // rad, full stick lets the tails out this far. 80% stick is the end of the clean carve
   stop: 1.3, // rad, stick in a lower corner: skis almost across
   follow: 5.5, // 1/s, how fast skis swing to the angle asked for, and back in line when flat
   flat: 0.32, // friction sideways with flat skis: they slide, but not far
-  hard: 1.25, // friction sideways on the edge on a groomed piste
-  soft: 0.9, // the same in loose snow
+  hard: 1.55, // friction sideways on the edge on a groomed piste: the edge cuts in, so more than 1
+  soft: 1.05, // the same in loose snow
   glide: 0.055, // friction along the ski
-  air: 0.0055, // 1/m, wind on a rider standing tall: settles near 60 km/h on a park run, the speed the jumps are built for
+  air: 0.0064, // 1/m, wind on a rider standing tall: settles near 57 km/h on a park run, the speed the jumps are built for
   airLow: 0.0026, // 1/m, the same crouched: going down on the trigger is how you gain speed
   leg: 11, // 1/s, legs as a spring: they give and come back in about half a second
   damp: 0.8, // 1 = no bounce at all
-  push: 62, // m/s2, the most legs can push back, about 6 g
+  push: 80, // m/s2, the most legs can push back, about 7 g for an instant
   give: 0.5, // m, how far they fold before the rider sits on the skis
 };
 const LB = 0.75; // rad of visible body tilt at the moment sideways balance is lost
@@ -1287,6 +1290,7 @@ function windUp(I, dt) {
   P.pth = ((P.pth || 0) + P.pw - o) * Math.exp(-dt / 0.25);
 }
 function railStep(I, pop, dt) {
+  if (G.railT < 0.2) pop = 0; // letting go a moment late, already on the rail, is still the pop that got you there
   const p = P.pos,
     v = P.vel,
     g = K.grav,
@@ -1316,7 +1320,7 @@ function railStep(I, pop, dt) {
   // In between the skis rest at 0, 90 and 180 degrees.
   const al = Math.abs(I.lx),
     tn = cl((al - 0.38) / 0.62),
-    k = Math.round(P.rel / (Math.PI / 2));
+    k = Math.round((P.rel + 0.09 * (P.rs || 0)) / (Math.PI / 2)); // a flick that is already turning carries on
   P.rs = lerp(P.rs || 0, -Math.sign(I.lx) * tn * 5.2 - 9 * (1 - tn) * (1 - tn) * (P.rel - (k * Math.PI) / 2), damp(15, dt));
   P.rel += P.rs * dt;
   P.yaw = pth + P.rel;
@@ -1329,7 +1333,7 @@ function railStep(I, pop, dt) {
     // how hard you turn, and the bends of the rail
     const lean = Math.sign(I.lx) * cl(al / 0.38) * (1 - tn) * 3.8 + I.rx * 2.2,
       legs = 1 + 2.4 * cl(K.land);
-    P.bxv = hold(P.bx, P.bxv, 0, legs, dt) + (lean + 0.1 * q.v * q.b * sg + 0.12 * P.rs) * dt;
+    P.bxv = hold(P.bx, P.bxv, 0, legs, dt) + (lean + 0.22 * q.v * q.b * sg + 0.12 * P.rs) * dt;
     P.bx += P.bxv * dt;
     P.bal = Math.abs(P.bx);
   }
@@ -1486,13 +1490,13 @@ function airStep(I, pop, dt) {
     const r = railAhead();
     if (r) {
       const t = r.al / r.h,
-        a = cl((2 * r.la) / (t * t), -1.5, 1.5) * K.mag * dt; // m/s2, too little to see
+        a = cl((2 * r.la) / (t * t), -1, 1) * K.mag * dt; // m/s2, too little to see
       v.x += (v.z / h) * a;
       v.z -= (v.x / h) * a;
     }
   }
   p.addScaledVector(v, dt);
-  const tuck = (P.tk[0] + P.tk[1]) / 2;
+  const tuck = tucked();
   P.crouch = lerp(P.crouch, G.grab ? 1.06 : G.air < 0.22 && P.popped ? -0.04 : 0.2 + 0.85 * tuck, damp(7, dt));
   P.tilt = P.th = (P.tilt || 0) * Math.exp(-5 * dt);
   P.N = 0;
@@ -1525,15 +1529,17 @@ function groundStep(I, pop, dt) {
   v.y -= g * dt;
   let q = v.dot(n);
   if (q - (P.q || 0) < -5.5 && v.length() > 6) return fall("Hit a wall of snow", "solid", -q * 0.6);
-  const N = cl(g * n.y - SKI.leg * SKI.leg * (P.ext || 0) - 2 * SKI.damp * SKI.leg * q, 0, SKI.push);
+  // folding is quick, standing up again is slower, so a landing sinks in and does not bounce
+  const k = SKI.leg * (q > 0 ? 0.75 : 1),
+    N = cl(g * n.y - k * k * (P.ext || 0) - 2 * (q > 0 ? 1.1 : SKI.damp) * k * q, 0, SKI.push);
   v.addScaledVector(n, N * dt);
-  if (P.ext < -SKI.give && q < 0) {
-    q = v.dot(n);
-    if (q < -3.2 * K.tough) return fall("Landed too hard", "fall", -q);
-    v.addScaledVector(n, -q);
-  }
   q = v.dot(n);
-  P.N = lerp(P.N ?? g, N, damp(40, dt));
+  if (P.ext < -SKI.give && q < 0) {
+    // sat right down on the skis
+    if (q < -3 * K.tough) return fall("Landed too hard", "fall", -q);
+    v.addScaledVector(n, -q);
+    q = 0;
+  }
   let a = v.dot(f),
     l = v.dot(side),
     sp = Math.hypot(a, l);
@@ -1555,9 +1561,10 @@ function groundStep(I, pop, dt) {
     out = ss(0.8, 1, ae) * (1 - P.stop) * cl((sp - 1.5) / 7); // tails let out: a skid you can feather between 80 and 100% stick
   // ---- sideways grip
   const edged = cl(ae * 3 + P.stop + Math.abs(P.th || 0) * 2),
-    mu = lerp(lerp(SKI.flat, lerp(SKI.soft, SKI.hard, pi) * K.grip, edged) * (1 - 0.2 * out), 0.1, but),
+    mu = lerp(lerp(SKI.flat, lerp(SKI.soft, SKI.hard, pi) * K.grip, edged) * (1 - 0.35 * out), 0.1, but),
     dl = Math.min(Math.abs(l), mu * N * dt);
   l -= Math.sign(l) * dl;
+  P.N = lerp(P.N ?? g, Math.hypot(N, dl / dt), damp(40, dt)); // what the legs carry, turning force included
   // ---- steering. yaw grows to the left, so a right turn is negative
   const vy = Math.atan2(f.x * a + side.x * l, f.z * a + side.z * l),
     o = sp > 1 ? wrap(P.yaw - vy) : 0,
@@ -1573,7 +1580,7 @@ function groundStep(I, pop, dt) {
   om += (P.sv || 0) - but * (I.rx * 3.9 + lx * 1.9);
   if (K.mag && ax < 0.5) {
     const r = railAhead();
-    if (r) om += cl((r.la / r.al) * 2.2, -0.14, 0.14) * K.mag * (1 - 2 * ax);
+    if (r) om += cl((r.la / r.al) * 1.5, -0.08, 0.08) * K.mag * (1 - 2 * ax); // at most 4 degrees a second
   }
   P.sv = (P.sv || 0) * Math.exp(-(5 + 4 * load) * dt);
   P.yaw += om * dt - (ed - e0) * SKI.lead * cl(sp / 4) * (1 - but);
@@ -1602,8 +1609,8 @@ function groundStep(I, pop, dt) {
   const pt = Math.asin(cl(f.y * (back ? -1 : 1), -1, 1)),
     dp = cl((pt - (P.pp ?? pt)) / dt, -6, 6),
     legs = TIP * (1 + 0.45 * cl(K.land)) * (1 + 0.12 * (P.low || 0)),
-    catchF = I.ly * P.bf < 0 ? 3.4 * Math.abs(I.ly) : 0,
-    catchS = lx * (P.lb || 0) < 0 ? 3.4 * ax : 0;
+    catchF = I.ly * P.bf < 0 ? 2.8 * Math.abs(I.ly) : 0,
+    catchS = lx * (P.lb || 0) < 0 ? 2.8 * ax : 0;
   P.pp = pt;
   P.bf = P.bf || 0;
   P.bfv = hold(P.bf, P.bfv || 0, I.ly * 0.45 * (1 - P.stop), legs + catchF, dt);
@@ -2443,6 +2450,8 @@ function menuCam(t, dt) {
 }
 // ---------- the menu plays real tricks behind it, filmed like a ski edit ----------
 const DM = { i: -1, c: null, t: 0, on: false, L: [] };
+// tuck while the turn that is left needs more speed than there is
+const tuckFor = (left, w) => (P.st == "air" && G.air > 0.12 && left > 0.3 && left / Math.max(0.1, ttl.t) > w ? 1 : 0);
 const mv = {
   spin: (P, l, a) => {
     const s = P.st == "ground" && P.pos.z > l - 15;
@@ -2454,29 +2463,41 @@ const mv = {
       ...(P.st == "air" && G.air > 0.35 && G.air < 1.3 ? { lb: 1, ly: 0 } : {}),
     };
   },
-  flip: (P, l, a) => ({
-    ry: P.st == "ground" && P.pos.z > l - 3 ? a : 0,
-    rt: P.st == "ground" && P.pos.z > l - 9 && P.pos.z < l - 1 ? 1 : 0,
-    ...(P.st == "air" && G.air > 0.5 && G.air < 1.3 ? { rb: 1 } : {}),
-  }),
+  flip: (P, l, a) => {
+    const t = tuckFor(2 * Math.PI + 0.7 * a - Math.abs(G.flip), Math.abs(P.wx));
+    return {
+      ry: P.st == "ground" && P.pos.z > l - 3 ? a : 0,
+      rt: (P.st == "ground" && P.pos.z > l - 9 && P.pos.z < l - 1) || t ? 1 : 0,
+      lt: t,
+      ...(P.st == "air" && G.air > 0.5 && G.air < 1.3 && !t ? { rb: 1 } : {}),
+    };
+  },
   grab: (P, l, a) => ({
     rt: P.st == "ground" && P.pos.z > l - 9 && P.pos.z < l - 1 ? 1 : 0,
     ...(P.st == "air" && G.air > 0.22 && G.air < 1.45 ? (a > 0 ? { lb: 1, lx: -1 } : { rb: 1, ly: -1 }) : {}),
   }),
   cork: (P, l, a) => {
-    const g = P.st == "ground";
+    const g = P.st == "ground",
+      t = tuckFor(2 * Math.PI - DM.r, Math.hypot(P.wx, P.wz, P.wy * 0.24));
     return {
-      rx: g && P.pos.z > l - 12 ? a : 0,
+      rx: g && P.pos.z > l - 12 ? 0.75 * a : 0,
       lx: g && P.pos.z > l - 3 ? 0.7 * a : 0,
       ly: g && P.pos.z > l - 3 ? -0.8 : 0,
-      lt: g && P.pos.z > l - 9 && P.pos.z < l - 1 ? 1 : 0,
+      lt: (g && P.pos.z > l - 9 && P.pos.z < l - 1) || t ? 1 : 0,
+      rt: t,
     };
   },
   shifty: (P, l, a) => ({
     rt: P.st == "ground" && P.pos.z > l - 9 && P.pos.z < l - 1 ? 1 : 0,
     ...(P.st == "air" && G.air > 0.3 && G.air < 1.2 ? { lx: a, rx: -a } : {}),
   }),
-  rail: (P, l, a) => (P.st == "rail" ? { lx: G.railT > 0.12 && G.railT < 0.42 ? 0.85 * a : 0 } : {}),
+  rail: (P, l, a) => {
+    if (P.st != "rail") return {};
+    const e = (P.rail.r.len - P.rail.s) / Math.max(1, P.rail.v); // turn across, and back before the end
+    return {
+      lx: e > 0.9 && G.railT > 0.12 && Math.abs(P.rel) < 1 ? 0.85 * a : e < 0.45 && Math.abs(P.rel) > 0.6 ? -0.85 * a : 0,
+    };
+  },
   none: () => ({}),
 };
 function demoList() {
@@ -2572,6 +2593,7 @@ function demoTick(dt, t) {
     ...(DM.t > 0.1 ? mv[c.m](P, c.l, c.a) : {}),
     e: {},
   };
+  DM.r = P.st == "air" ? (DM.r || 0) + Math.hypot(P.wx, P.wz, P.wy * 0.24) * dt * DM.s : 0;
   acc += dt * DM.s;
   {
     const k = { land: K.land, tough: K.tough, mag: K.mag };
