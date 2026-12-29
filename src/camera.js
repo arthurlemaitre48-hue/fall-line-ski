@@ -179,7 +179,7 @@ export class Rig {
     s.fov.to(M.fov + 5 * spd, 1.6, dt);
     // side: never square behind him. Lead room in a turn, clear of the rail he is lining up
     const turn = cl((-s.yaw.v / Math.max(r, 0.2)) * hs * 0.12, -1, 1);
-    s.side.to(turn, 1.2, dt);
+    s.side.to(turn, 2.4, dt);
     if (st == "ground" && Math.abs(s.side.x) > 0.3) this.sd = Math.sign(s.side.x);
     if (fr > 0.3 && Math.abs(fl) > 0.7 && Math.abs(s.side.x) < 0.3) this.sd = -Math.sign(fl);
     const off = this.sd * (0.56 + 0.22 * Math.max(fr, rail, fj * 0.8)) * (1 - 0.7 * fall) * (1 - lift) + 0.45 * turn * (1 - air);
@@ -308,31 +308,34 @@ export function plan(w, c, i, sun) {
       [c.l, 1.2],
       [c.l + T0 * 0.5 + 2, 1 + air],
       [c.l + T0 + 5, 1.2],
-      [c.l + T0 + (jump ? Ld * 0.6 : 14), 1],
+      [c.l + T0 + (jump ? Ld * 0.5 : 9), 1],
+      [c.l + T0 + (jump ? Ld : 14), 1],
     ].map(([z, h]) => new T.Vector3(c.x, (jump && z > c.l && z < c.l + T0 ? w.height(c.x, c.l - 0.4) : w.height(c.x, z)) + h, z));
   if (kind == "ride" || kind == "dolly") return { kind, side: Math.sign(sun.x || 1) };
   let best = null;
   for (const s of [-1, 1])
     for (const k of [0, 1, 2, 3])
-      for (const hgt of [1.3, 2.2, 3.4]) {
+      for (const hgt of kind == "pan" && jump ? [1.4, 2.6, 4, 5.5, 7] : [1.3, 2.2, 3.4]) {
         const p = new T.Vector3(
-          c.x + s * (kind == "under" ? hw + 1.5 + k : hw + 5 + k * 1.6),
+          c.x + s * (kind == "under" ? hw + 3.2 + k : hw + 5 + k * 1.6),
           0,
           kind == "under" ? c.l + T0 + Ld * (0.75 + k * 0.12) : c.l + (jump ? T0 * (0.35 + k * 0.15) : 4 + k * 2),
         );
         p.y = w.height(p.x, p.z) + hgt;
-        let sc = -hgt * 0.35 - k * 0.1;
+        let sc = -hgt * 0.4 - k * 0.1;
         for (const q of path)
           for (let f = 0.12; f < 0.95; f += 0.12) {
             const y = p.y + (q.y - p.y) * f,
               h = w.height(p.x + (q.x - p.x) * f, p.z + (q.z - p.z) * f);
-            if (y < h + 0.25) sc -= 0.6;
+            if (y < h + 0.25) sc -= 1.2;
           }
         if (w.hitTree?.(p.x, p.y, p.z, 3.5) || w.hitRock?.(p.x, p.y, p.z) || w.hitHouse?.(p.x, p.y, p.z)) sc -= 9;
         for (const r of w.rails || []) if (Math.hypot(r.pts[0][0] - p.x, r.pts[0][2] - p.z) < 2.5) sc -= 2;
-        sc += 0.8 * s * Math.sign(sun.x || 1);
+        sc += 1.2 * s * Math.sign(sun.x || 1);
         if (!best || sc > best.sc) best = { sc, p, kind };
       }
+  // from under the landing he is hidden until the lip: hold the lip, then go with him
+  if (kind == "under") best.lip = path[1];
   return best;
 }
 export class Film {
@@ -362,9 +365,11 @@ export class Film {
       l = Math.hypot(v.x, v.z) || 1,
       // look a little ahead of him so he skis into the picture, not out of it
       lead = Math.min(1.6, d0 * 0.07),
-      x = go("x", pos.x + (v.x / l) * lead, 8, v.x * rate),
-      y = go("y", pos.y + 0.95, 5.5, v.y * rate),
-      z = go("z", pos.z + (v.z / l) * lead, 8, v.z * rate);
+      k = q.lip ? ss(q.lip.z - 10, q.lip.z + 1, pos.z) : 1,
+      L = q.lip || pos,
+      x = go("x", mix(L.x, pos.x + (v.x / l) * lead, k), 8, v.x * rate * k),
+      y = go("y", mix(L.y, pos.y + 0.95, k), 5.5, v.y * rate * k),
+      z = go("z", mix(L.z, pos.z + (v.z / l) * lead, k), 8, v.z * rate * k);
     if (q.kind == "dolly") {
       const fx = v.x / l,
         fz = v.z / l,

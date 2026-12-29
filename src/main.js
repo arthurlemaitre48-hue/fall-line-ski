@@ -2308,8 +2308,31 @@ function demoNext() {
   warm();
   // jumps and rails alternate, so each keeps its own turn through the set-ups
   DM.q = plan(world, c, DM.i >> 1, U.uSun.value);
+  // roll the run-in before the cut: every clip opens a moment before something happens
+  const real = inp,
+    z = c.l - (c.sp / 3.6) * (DM.q.kind == "ride" ? 2.2 : 1.7);
+  for (let i = 0; i < 700 && P.pos.z < z && P.st == "ground"; i++) {
+    inp = demoInp(c);
+    step(H);
+  }
+  inp = real;
+  RP.copy(P.pos);
+  acc = 0;
+  trL.reset();
+  trR.reset();
+  cs.init = 1;
   if (DM.q.kind != "ride") film.cut(DM.q, P.pos, P.vel);
 }
+const demoInp = (c) => ({
+  ...Z,
+  ...(P.st == "ground"
+    ? { lx: cl((P.pos.x - c.x) * 0.1 + P.vel.x * 0.16, -0.5, 0.5) }
+    : P.st == "air" && G.air > 0.25 && c.m != "flip" && c.m != "cork"
+      ? { ly: 0.35 }
+      : {}),
+  ...mv[c.m](P, c.l, c.a),
+  e: {},
+});
 function demoTick(dt, t) {
   const c = DM.c;
   if (!c) return;
@@ -2318,16 +2341,7 @@ function demoTick(dt, t) {
     air = P.st == "air" && G.air > 0.15,
     tg = P.st == "crash" ? 0.75 : air ? 0.55 : 1;
   DM.s = lerp(DM.s, tg, damp(6, dt));
-  inp = {
-    ...Z,
-    ...(P.st == "ground"
-      ? { lx: cl((P.pos.x - c.x) * 0.1 + P.vel.x * 0.16, -0.5, 0.5) }
-      : P.st == "air" && G.air > 0.25 && c.m != "flip" && c.m != "cork"
-        ? { ly: 0.35 }
-        : {}),
-    ...(DM.t > 0.1 ? mv[c.m](P, c.l, c.a) : {}),
-    e: {},
-  };
+  inp = demoInp(c);
   acc += dt * DM.s;
   {
     const k = { land: K.land, tough: K.tough, mag: K.mag };
@@ -2346,7 +2360,7 @@ function demoTick(dt, t) {
   effects(dt * DM.s);
   inp = real;
   if (P.pos.z > c.l + 6 && (P.st == "ground" || P.st == "crash")) DM.land += dt;
-  const lim = P.st == "crash" ? 3.6 : 1.5,
+  const lim = P.st == "crash" ? 1.6 : 1.5,
     end = DM.land > lim || DM.t > 11;
   $("fade").className = end || DM.t < 0.18 ? "on" : "";
   if (DM.land > lim + 0.32 || DM.t > 11.4) demoNext();
