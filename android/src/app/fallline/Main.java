@@ -589,6 +589,15 @@ public class Main extends Activity implements DisplayManager.DisplayListener, In
   // ---------- what the pages can call ----------
   class Bridge {
     @JavascriptInterface
+    public void quit() {
+      ui.post(new Runnable() {
+        public void run() {
+          finish();
+        }
+      });
+    }
+
+    @JavascriptInterface
     public String pad() {
       return pad.poll(SystemClock.uptimeMillis());
     }

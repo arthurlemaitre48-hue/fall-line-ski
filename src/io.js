@@ -304,9 +304,6 @@ export class Sound {
     this.edge = v("bandpass", 3200, 0.6);
     this.rail = v("bandpass", 2100, 9);
     this.rum = v("lowpass", 95, 0.8);
-    const g = (this.mg = c.createGain());
-    g.gain.value = 0;
-    g.connect(this.m);
   }
   upd(sp, gr, sl, rail, av = 0) {
     if (!this.c) return;
@@ -322,113 +319,34 @@ export class Sound {
     s(this.edge.g, k * (gr ? Math.min(sl, 1) * 0.42 : 0));
     s(this.rail.g, k * (rail ? 0.7 : 0));
     s(this.rum.g, k * av * av * 2.2);
-    this.seq();
   }
-  // a small generative track: layers come in as the flow meter fills
-  music(on) {
-    this.play = on;
-    if (!this.c) return;
-    this.mg.gain.setTargetAtTime(on && this.on && this.mus ? 0.42 : 0, this.c.currentTime, 0.4);
-    if (on && !this.nx) {
-      this.nx = this.c.currentTime + 0.1;
-      this.b = 0;
-    }
-    if (!on) this.nx = 0;
-  }
-  seq() {
-    const c = this.c;
-    if (!this.play || !this.nx || !this.mus || !this.on) return;
-    if (this.nx < c.currentTime - 0.5) this.nx = c.currentTime + 0.05;
-    const f = this.flow || 0,
-      Hz = (n) => 55 * Math.pow(2, n / 12),
-      st = 60 / 124 / 4;
-    while (this.nx < c.currentTime + 0.18) {
-      const t = this.nx + (this.b % 2 ? st * 0.12 : 0),
-        i = this.b % 16,
-        bar = (this.b / 16) | 0,
-        ch = [
-          [0, 3, 7, 10],
-          [8, 12, 15, 19],
-          [3, 7, 10, 14],
-          [10, 14, 17, 21],
-        ][bar % 4];
-      const n = (ty, F, g, d, cut, o = 0) => {
-          const s = c.createOscillator(),
-            q = c.createBiquadFilter(),
-            a = c.createGain();
-          s.type = ty;
-          s.frequency.value = F;
-          s.detune.value = o;
-          q.type = "lowpass";
-          q.frequency.setValueAtTime(cut, t);
-          q.frequency.exponentialRampToValueAtTime(Math.max(90, cut * 0.3), t + d);
-          a.gain.setValueAtTime(0, t);
-          a.gain.linearRampToValueAtTime(g, t + 0.008);
-          a.gain.exponentialRampToValueAtTime(0.0008, t + d);
-          s.connect(q).connect(a).connect(this.mg);
-          s.start(t);
-          s.stop(t + d + 0.02);
-        },
-        nz = (ty, F, g, d) => {
-          const s = c.createBufferSource(),
-            q = c.createBiquadFilter(),
-            a = c.createGain();
-          s.buffer = this.n;
-          q.type = ty;
-          q.frequency.value = F;
-          a.gain.setValueAtTime(g, t);
-          a.gain.exponentialRampToValueAtTime(0.0008, t + d);
-          s.connect(q).connect(a).connect(this.mg);
-          s.start(t, Math.random() * 2);
-          s.stop(t + d + 0.02);
-        };
-      if (i % 4 == 0 || (f > 0.6 && i == 14)) {
-        const s = c.createOscillator(),
-          a = c.createGain();
-        s.frequency.setValueAtTime(140, t);
-        s.frequency.exponentialRampToValueAtTime(42, t + 0.11);
-        a.gain.setValueAtTime(0.95, t);
-        a.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
-        s.connect(a).connect(this.mg);
-        s.start(t);
-        s.stop(t + 0.28);
-      }
-      if (i == 4 || i == 12) nz("bandpass", 1900, 0.42, 0.17);
-      if (i % 2 == 0 || f > 0.45) nz("highpass", 8500, i % 4 == 2 ? 0.17 : 0.075, i % 4 == 2 ? 0.1 : 0.035);
-      if ([0, 3, 6, 8, 11, 14].includes(i)) n("sawtooth", Hz(ch[0] - (ch[0] > 7 ? 12 : 0)), 0.34, 0.19, 500 + f * 1500);
-      if (i == 0) for (const k of ch) for (const o of [-7, 7]) n("sawtooth", Hz(k + 24), 0.034, 1.85, 700 + f * 1600, o);
-      if (f > 0.22) {
-        const k = ch[[0, 2, 1, 3, 2, 0, 3, 1][(i >> 1) % 8]];
-        if (i % 2 == 0 || f > 0.75) n("square", Hz(k + 36 + (i % 8 == 6 ? 12 : 0)), 0.045 + f * 0.04, 0.16, 1400 + f * 3600);
-      }
-      this.b++;
-      this.nx += st;
-    }
-  }
+  // 0: an edge touching hard snow. 1: a boot stepping into a binding
   ui(k) {
     if (!this.c || !this.on) return;
     const c = this.c,
       t = c.currentTime;
-    for (const [f, d, g] of k
+    for (const [ty, f, q, g, d, at] of k
       ? [
-          [520, 0.09, 0.1],
-          [780, 0.14, 0.08],
+          ["lowpass", 420, 1, 0.3, 0.07, 0],
+          ["bandpass", 1700, 1.4, 0.14, 0.03, 0.035],
         ]
-      : [[1250, 0.035, 0.035]]) {
-      const o = c.createOscillator(),
+      : [["bandpass", 2300, 1.2, 0.05, 0.022, 0]]) {
+      const s = c.createBufferSource(),
+        b = c.createBiquadFilter(),
         a = c.createGain();
-      o.type = "triangle";
-      o.frequency.setValueAtTime(f, t);
-      o.frequency.exponentialRampToValueAtTime(f * (k ? 1.5 : 0.8), t + d);
-      a.gain.setValueAtTime(g, t);
-      a.gain.exponentialRampToValueAtTime(0.0008, t + d);
-      o.connect(a).connect(this.m);
-      o.start(t);
-      o.stop(t + d + 0.02);
+      s.buffer = this.n;
+      b.type = ty;
+      b.frequency.value = f;
+      b.Q.value = q;
+      a.gain.setValueAtTime(g, t + at);
+      a.gain.exponentialRampToValueAtTime(0.0008, t + at + d);
+      s.connect(b).connect(a).connect(this.m);
+      s.start(t + at, Math.random() * 2);
+      s.stop(t + at + d + 0.02);
     }
   }
   hit(v = 1, f = 260) {
-    if (!this.c || !this.on || document.body.dataset.v == "menu") return;
+    if (!this.c || !this.on || /menu|page/.test(document.body.dataset.v)) return;
     const c = this.c,
       t = c.currentTime,
       s = c.createBufferSource();
@@ -444,21 +362,8 @@ export class Sound {
     s.start(t, Math.random());
     s.stop(t + 0.45);
   }
-  ping(n = 0) {
-    if (!this.c || !this.on) return;
-    const c = this.c,
-      t = c.currentTime;
-    [0, 4, 7].forEach((a, i) => {
-      const o = c.createOscillator(),
-        g = c.createGain();
-      o.type = "triangle";
-      o.frequency.value = 392 * Math.pow(2, (a + Math.min(n, 8) * 2) / 12);
-      g.gain.setValueAtTime(0, t + i * 0.05);
-      g.gain.linearRampToValueAtTime(0.09, t + i * 0.05 + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.05 + 0.5);
-      o.connect(g).connect(this.m);
-      o.start(t + i * 0.05);
-      o.stop(t + i * 0.05 + 0.55);
-    });
+  // a pole planted in the snow
+  ping() {
+    this.hit(0.25, 700);
   }
 }

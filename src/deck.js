@@ -1,637 +1,312 @@
 import { Link } from "./io.js";
-// Second-screen touch console: balance and coaching, map, trick lessons, park builder, physics, replay controls.
+// The lower screen: a printed piste map you can tap, and a row of things to do.
 const $ = (i) => document.getElementById(i),
-  ls = {
-    get(k, d) {
-      try {
-        return JSON.parse(localStorage.getItem("fd." + k)) ?? d;
-      } catch {
-        return d;
-      }
-    },
-    set(k, v) {
-      try {
-        localStorage.setItem("fd." + k, JSON.stringify(v));
-      } catch {}
-    },
-  };
-let M = null,
-  B = null,
-  s = null,
-  V = null,
+  INK = "#111214",
+  RED = "#dc1f12";
+let M = null, // terrain and features from the game
+  V = null, // what the game is doing
+  s = null, // where the rider is
   Rp = null,
-  tab = "ride",
-  mode = "go",
-  z = 5,
-  cx = null,
-  cz = 0,
-  obj = 0,
-  ang = 0,
-  ghost = null,
-  open = null,
-  clr = 0;
+  A = null, // the drawn terrain
+  Z = null, // which spot on the mountain each pixel shows
+  W = 0,
+  H = 0,
+  drag = 0;
 const cmd = (a, o = {}) => L.send({ t: "cmd", a, ...o });
-// ---------- lessons and goals, ticked off from real landings ----------
-const GO = [
-  [
-    "clean",
-    "Clean straight air",
-    "Land with skis flat and straight",
-    [
-      "Hold L2 to go down before the ramp",
-      "Let go at the lip",
-      "Push the left stick forward a little in the air",
-      "Match your skis to the landing",
-    ],
-    (r) => r.ok && r.a > 0.8 && r.w == "Clean",
-  ],
-  [
-    "180",
-    "180",
-    "Half a turn, land switch",
-    [
-      "Hold the right stick to one side, about halfway",
-      "Keep it there until the lip, then pop",
-      "Let the stick go and open up to land",
-    ],
-    (r) => r.ok && / 180/.test(r.n),
-  ],
-  [
-    "grab",
-    "Grab and land",
-    "Hold a grab, let go before landing",
-    ["Pop off the lip", "Hold L1 or R1 and point the left stick", "Let go early. Landing with a grab is a crash"],
-    (r) => r.ok && /Safety|Mute|Japan|Nose|Tail|Blunt|Method|Melon|Indy|Stale|Roast|Rocket/.test(r.n),
-  ],
-  [
-    "360",
-    "360",
-    "One full spin",
-    [
-      "Hold the right stick fully for a second before the lip",
-      "Add the left stick the same way at the lip",
-      "Hold a trigger to spin faster",
-      "Let go of the triggers to slow the spin",
-    ],
-    (r) => r.ok && / 360/.test(r.n),
-  ],
-  [
-    "rail",
-    "Slide a whole rail",
-    "Stay on to the end",
-    ["Come in straight and slow", "Lean back to the middle with the right stick", "Small moves only"],
-    (r, t) => t && /^(50-50|Rail Slide|Switch 50)/.test(t) && !/lost/.test(t),
-  ],
-  [
-    "sw",
-    "Switch-up",
-    "Turn on the rail and stay on",
-    ["Lock onto the rail", "Quick tap of the left stick to turn", "Balance with the right stick"],
-    (r, t) => t && /Switch-up/.test(t) && !/lost/.test(t),
-  ],
-  [
-    "back",
-    "Backflip",
-    "Use a big jump",
-    ["Pull the right stick back at the lip", "Hold both triggers to tuck", "Open up when you see the landing"],
-    (r) => r.ok && /Backflip/.test(r.n),
-  ],
-  [
-    "front",
-    "Frontflip",
-    "Harder: you see the landing late",
-    ["Push the right stick forward at the lip", "Hold both triggers to tuck", "Open up early"],
-    (r) => r.ok && /Frontflip/.test(r.n),
-  ],
-  [
-    "540",
-    "540",
-    "Needs a big jump and a tuck",
-    ["Full wind-up for a second", "Pop hard", "Hold both triggers, then open to stop"],
-    (r) => r.ok && / 540/.test(r.n) && !/Cork|Rodeo/.test(r.n),
-  ],
-  [
-    "720",
-    "720",
-    "XL line only",
-    ["Same as the 540", "Stay tucked longer", "Land with the skis pointing downhill"],
-    (r) => r.ok && / 720/.test(r.n) && !/Cork|Rodeo/.test(r.n),
-  ],
-  [
-    "cork",
-    "Cork",
-    "An off-axis spin",
-    [
-      "Wind up with the right stick",
-      "At the lip, left stick to the lower corner, same side",
-      "Tuck, then level out with the left stick",
-    ],
-    (r) => r.ok && /Cork|Rodeo/.test(r.n),
-  ],
-  [
-    "air",
-    "2 seconds of air",
-    "Big speed, big jump",
-    ["Start higher or raise the spawn speed", "Stay low on the trigger to go faster", "Pop at the lip"],
-    (r) => r.ok && r.a >= 2,
-  ],
-];
-let done = ls.get("goals", {});
-function tricksUI() {
-  const n = GO.filter((g) => done[g[0]]).length;
-  $("tricks").innerHTML =
-    `<h2>${n} of ${GO.length} landed. Tap one to learn it.</h2>` +
-    GO.map(
-      ([k, a, b, h]) =>
-        `<button class="g ${done[k] ? "done" : ""}" data-g="${k}"><i></i><b>${a}</b><span class="d">${done[k] ? "Landed " + done[k] + (done[k] > 1 ? " times" : " time") : b}</span>${open == k ? `<ol>${h.map((x) => `<li>${x}</li>`).join("")}</ol>` : ""}</button>`,
-    ).join("");
-}
-function score(r, t) {
-  let c = 0;
-  for (const g of GO) {
-    let ok = false;
-    try {
-      ok = g[4](r || { n: "", a: 0 }, t);
-    } catch {}
-    if (ok) {
-      done[g[0]] = (done[g[0]] || 0) + 1;
-      c = 1;
-    }
-  }
-  if (c) {
-    ls.set("goals", done);
-    if (tab == "tricks") tricksUI();
-  }
-}
-// ---------- coach ----------
-const FIX = {
-  "Too far back": "Push the left stick forward in the air.",
-  "Over the front": "Pull the left stick back a little in the air.",
-  "Leaning sideways": "Take off with your shoulders straight, or open up sooner.",
-  "Over-rotated": "Let go of the triggers earlier to slow the spin.",
-  "Under-rotated": "Wind up longer, or hold the triggers to tuck.",
-  "Skis sideways": "Point the skis downhill before you touch down.",
-  "Landed too hard": "Too fast for this jump, or not enough. Aim for the steep part of the landing.",
-  "Still spinning": "Open up before landing.",
-  "Still holding the grab": "Let go of the grab sooner.",
-  "Landed upside down": "Not enough rotation. Tuck with both triggers.",
-  Backseat: "You saved it. A bit more left stick forward next time.",
-  "Weight forward": "You saved it. Ease off the left stick.",
-  Skidded: "You saved it. Straighten the skis earlier.",
-  "Off balance": "You saved it, just.",
-  Clean: "Skis flat, straight and balanced.",
-};
-function coach(r) {
-  const e = $("coach"),
-    d = [];
-  if (Math.abs(r.p) > 7) d.push(Math.abs(r.p) + "° " + (r.p < 0 ? "back" : "forward"));
-  if (Math.abs(r.y) > 8) d.push(Math.abs(r.y) + "° sideways");
-  if (Math.abs(r.r) > 8) d.push(Math.abs(r.r) + "° tilted");
-  d.push(r.a + " s air", r.h + " m drop", "hit " + r.i + " m/s");
-  e.className = "p " + (r.ok ? "ok" : "bad");
-  e.innerHTML = '<b></b><span></span><div class="d" style="margin-top:4px"></div>';
-  e.children[0].textContent = (r.n ? r.n + ": " : "") + r.w.toLowerCase();
-  e.children[1].textContent = FIX[r.w] || "";
-  e.children[2].textContent = d.join(", ");
-}
 const L = new Link("deck", (m) => {
-  $("wait").hidden = !!V;
   if (m.t == "map") {
     M = m;
-    B = null;
-    cx = null;
-  } else if (m.t == "obj") {
-    if (M) {
-      M.kick = m.kick;
-      M.rails = m.rails;
-      ghost = null;
-      draw();
-    }
+    A = null;
+    $("pl").textContent = m.place;
+    draw();
+  } else if (m.t == "obj" && M) {
+    M.kick = m.kick;
+    M.rails = m.rails;
+    draw();
   } else if (m.t == "v") {
     const o = V;
     V = m;
-    $("wait").hidden = true;
-    $("pz").textContent = m.v == "menu" ? "Ride" : /pause|tweak|replay/.test(m.v) ? "Resume" : "Pause";
-    if (o?.v != "replay" && m.v == "replay") go("rep");
-    else ui();
+    if (o?.v != m.v) acts();
+    if (JSON.stringify(o?.spots) != JSON.stringify(m.spots)) spots();
+    flag(m.mk);
   } else if (m.t == "s") {
     s = m;
-    tick();
-  } else if (m.t == "land") {
-    if (m.a > 0.3 && m.w) coach(m);
-    score(m);
-  } else if (m.t == "trick") score(null, m.n);
-  else if (m.t == "rep") {
+    me();
+  } else if (m.t == "rep") {
     Rp = m;
-    repTick();
+    rep();
   }
+  $("wait").hidden = !!(V && M);
 });
-let lt = 0;
-function tick() {
-  if (tab == "ride") ride();
-  else if (tab == "mapw") {
-    const n = performance.now();
-    if (n - lt > 90) {
-      lt = n;
-      draw();
+// ---------- the drawing ----------
+// Like the painted maps at the lift: seen from the valley, the park stretched, everything around it squeezed in.
+const PX = 150, // half width of the park that is drawn to scale
+  Z0 = -455,
+  Z1 = 480,
+  bend = (v, a, b, k) => (v < a ? a + (v - a) * k : v > b ? b + (v - b) * k : v),
+  back = (v, a, b, k) => (v < a ? a + (v - a) / k : v > b ? b + (v - b) / k : v),
+  C = { x: 0, y: 0, k: 1, q: 1, u: 1 };
+function hgt(x, z, a = M.h) {
+  const n = M.n,
+    f = (v) => Math.max(0, Math.min(n - 1.001, (v / (M.S * 0.995) + 0.5) * (n - 1))),
+    i = f(x),
+    j = f(z),
+    I = i | 0,
+    J = j | 0,
+    u = i - I,
+    v = j - J,
+    o = J * n + I;
+  return (a[o] * (1 - u) + a[o + 1] * u) * (1 - v) + (a[o + n] * (1 - u) + a[o + n + 1] * u) * v;
+}
+function lay() {
+  W = $("map").clientWidth;
+  H = $("map").clientHeight;
+  C.k = W / (PX * 2 + 2 * 0.24 * 260);
+  C.x = W / 2 - 2 * C.k;
+  // the slope from the top station to the bottom fills the sheet under the labels
+  const a = hgt(0, Z0),
+    b = hgt(0, Z1),
+    t = H * 0.29,
+    e = H * 0.97;
+  C.q = (e - t) / (Z1 - Z0 + 0.9 * (a - b));
+  C.u = C.q * 0.9;
+  C.y = t - C.q * Z0 + C.u * a;
+}
+// the further up the valley, the more of it is drawn into the sheet
+const wide = (z) => (z < Z0 ? 1 + ((Z0 - z) / 500) * 1.27 : 1),
+  X = (x, z) => C.x + bend(x / wide(z), -PX, PX, 0.24) * C.k,
+  unX = (px, z) => back((px - C.x) / C.k, -PX, PX, 0.24) * wide(z),
+  Y = (z, h) => C.y + bend(z, Z0, Z1, 0.22) * C.q - h * C.u * (z < Z0 ? 0.62 + 0.38 * Math.exp((z - Z0) / 120) : 1) - (z < Z0 ? hgt(0, Z0) * C.u * 0.38 * (1 - Math.exp((z - Z0) / 120)) : 0),
+  at = (x, z) => [X(x, z), Y(z, hgt(x, z))];
+function terrain() {
+  const d = Math.min(devicePixelRatio || 1, 2.25),
+    w = Math.round(W * d),
+    h = Math.round(H * d),
+    c = document.createElement("canvas"),
+    lim = M.S / 2 - 30,
+    N = 760,
+    zs = [];
+  for (let i = 0; i <= N; i++) zs.push(back(bend(lim, Z0, Z1, 0.22) + ((bend(-lim, Z0, Z1, 0.22) - bend(lim, Z0, Z1, 0.22)) * i) / N, Z0, Z1, 0.22));
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d"),
+    I = g.createImageData(w, h),
+    D = new Uint32Array(I.data.buffer).fill(0xffffffff);
+  Z = new Float32Array(W * H).fill(NaN);
+  // paper, two greys, and ink for the steepest rock
+  const T = [0xffffffff, 0xfff1ebe6, 0xffdfd5cd, 0xffc3b6ab, 0xff5b5450];
+  for (let i = 0; i < w; i++) {
+    let top = h;
+    for (const z of zs) {
+      const x = unX(i / d, z);
+      if (Math.abs(x) > lim + 25) continue;
+      const e = hgt(x, z),
+        y = Math.round(Y(z, e) * d);
+      if (y >= top) continue;
+      const gx = (hgt(x + 9, z) - hgt(x - 9, z)) / 18,
+        gz = (hgt(x, z + 9) - hgt(x, z - 9)) / 18,
+        st = Math.hypot(gx, gz),
+        l = (0.55 * gx + 0.18 * gz + 0.8) / Math.hypot(gx, 1, gz),
+        lk = M.lake && Math.hypot(x - M.lake[0], z - M.lake[1]) < M.lake[2],
+        // a rough edge between tones, as if cut by hand
+        r = Math.sin(x * 0.11 + z * 0.07) * 0.012 + Math.sin(x * 0.043 - z * 0.09) * 0.014,
+        v = lk ? 2 : st > 1.02 + r * 6 ? (l < 0.75 ? 4 : 3) : l + r > 0.66 ? 0 : l + r > 0.54 ? 1 : l + r > 0.4 ? 2 : 3;
+      for (let q = Math.max(0, y); q < top; q++) D[q * w + i] = T[v];
+      if (i % Math.ceil(d) == 0) {
+        const cx = Math.min(W - 1, Math.round(i / d));
+        for (let q = Math.max(0, (y / d) | 0); q < top / d && q < H; q++) Z[q * W + cx] = z;
+      }
+      top = Math.max(0, y);
+      if (!top) break;
     }
   }
-}
-function go(t, m) {
-  tab = t;
-  if (m) mode = m;
-  for (const e of document.querySelectorAll("main>section")) e.hidden = e.id != t;
-  for (const b of document.querySelectorAll("nav button"))
-    b.setAttribute("aria-selected", b.dataset.tab == t && (t != "mapw" || b.dataset.m == mode));
-  ui();
-}
-function ui() {
-  if (!V) return;
-  if (tab == "tricks") tricksUI();
-  if (tab == "tune") tuneUI();
-  if (tab == "rep") repUI();
-  if (tab == "mapw") {
-    mapUI();
-    draw();
-  }
-  if (tab == "ride") ride();
-}
-// ---------- ride ----------
-const N = [
-  ["Force", "n", " g"],
-  ["Lean", "_l", "°"],
-  ["Air time", "air", " s"],
-  ["Height", "ht", " m"],
-  ["Rotation", "rot", "°"],
-  ["Slope", "gr", "°"],
-];
-$("nums").innerHTML = N.map(([a, k]) => `<div><span>${a}</span><b id="n_${k}">0</b></div>`).join("");
-function fit(c) {
-  const d = Math.min(devicePixelRatio || 1, 2.5),
-    w = c.clientWidth,
-    h = c.clientHeight;
-  if (c.width != ((w * d) | 0) || c.height != ((h * d) | 0)) {
-    c.width = w * d;
-    c.height = h * d;
-  }
-  const x = c.getContext("2d");
-  x.setTransform(d, 0, 0, d, 0, 0);
-  x.clearRect(0, 0, w, h);
-  return [x, w, h];
-}
-function ride() {
-  if (!s) return;
-  s._l = Math.round(Math.abs(s.ti) * 57.3);
-  $("sp").textContent = Math.round(s.sp);
-  for (const [, k, u] of N) $("n_" + k).textContent = s[k] + u;
-  const [x, w, h] = fit($("bal")),
-    r = Math.min(w * 0.38, h * 0.29),
-    X = w * 0.56,
-    Y = h * 0.62,
-    rail = s.st == "rail",
-    bx = rail ? s.bx : Math.max(-1, Math.min(1, s.ti / 0.95)),
-    by = rail ? 0 : -s.bf,
-    dg = Math.max(rail ? Math.abs(s.bx) : 0, Math.abs(s.bf), s.im * 2);
-  x.lineWidth = 2;
-  x.strokeStyle = "#3a526b";
-  for (const k of [1, 0.5]) {
-    x.beginPath();
-    x.arc(X, Y, r * k, 0, 7);
-    x.stroke();
-  }
-  x.beginPath();
-  x.moveTo(X - r, Y);
-  x.lineTo(X + r, Y);
-  x.moveTo(X, Y - r);
-  x.lineTo(X, Y + r);
-  x.stroke();
-  x.fillStyle = "#9fb3c7";
-  x.font = "600 13px Fam,sans-serif";
-  x.textAlign = "center";
-  x.fillText(rail ? "Rail balance" : "Forward", X, Y - r - 7);
-  if (!rail) x.fillText("Back", X, Y + r + 17);
-  if (s.lo > 0) {
-    x.strokeStyle = "#f3f7fb";
-    x.lineWidth = 6;
-    x.beginPath();
-    x.arc(X, Y, r + 1, Math.PI / 2 - s.lo * 1.5, Math.PI / 2 + s.lo * 1.5);
-    x.stroke();
-  }
-  x.fillStyle = dg > 0.7 ? "#ff8272" : dg > 0.4 ? "#ffc36b" : "#5fd39a";
-  x.beginPath();
-  x.arc(X + bx * r * 0.92, Y + by * r * 0.92, Math.max(9, r * 0.14), 0, 7);
-  x.fill();
-}
-// ---------- map and builder ----------
-const chip = (k, v, on, t) => `<button data-${k}="${v}" aria-pressed="${!!on}">${t}</button>`;
-function mapUI() {
-  if (mode == "go") {
-    $("mt").innerHTML = (V.parks || []).map(([k, n]) => chip("park", k, k == V.park, n)).join("");
-    $("mm").innerHTML = (V.spots || []).map((n, i) => chip("spot", i, 0, n)).join("") + (cx == null ? "" : "");
-  } else {
-    $("mt").innerHTML = V.obj.map((n, i) => chip("obj", i, i == obj, n)).join("");
-    $("mm").innerHTML =
-      (ghost ? '<button data-b="put" aria-pressed="true">Place it</button>' : "<button disabled>Tap the map to aim</button>") +
-      '<button data-b="l" aria-label="Turn left">⟲</button><button data-b="r" aria-label="Turn right">⟳</button>' +
-      (ghost ? '<button data-b="ride">Ride from here</button>' : "") +
-      (V.np
-        ? `<button data-b="undo">Undo</button><button data-b="clear">${clr ? "Tap again to clear" : "Clear mine"}</button>`
-        : "");
-  }
-}
-function bake() {
-  const K = 1400,
-    o = document.createElement("canvas");
-  o.width = o.height = K;
-  const g = o.getContext("2d"),
-    n = M.n,
-    t = document.createElement("canvas");
-  t.width = t.height = n;
-  const q = t.getContext("2d"),
-    I = q.createImageData(n, n),
-    h = M.h,
-    c = M.S / n;
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const k = j * n + i,
-        a = (h[j * n + Math.max(0, i - 1)] - h[j * n + Math.min(n - 1, i + 1)]) / (2 * c),
-        b = (h[Math.max(0, j - 1) * n + i] - h[Math.min(n - 1, j + 1) * n + i]) / (2 * c),
-        l = Math.max(0, (a * -0.75 + 0.6 + b * -0.35) / Math.hypot(a, 1, b)),
-        st = Math.hypot(a, b),
-        v = Math.min(1, 0.34 + l * 0.86),
-        f = M.f[k],
-        rk = st > 1.0 ? 0.55 : 1,
-        e =
-          Math.floor(h[k] / 20) != Math.floor(h[Math.min(n * n - 1, k + 1)] / 20) ||
-          Math.floor(h[k] / 20) != Math.floor(h[Math.min(n * n - 1, k + n)] / 20)
-            ? 0.9
-            : 1;
-      const fo = Math.min(1, f * 1.3);
-      I.data[k * 4] = (232 - 140 * fo) * v * e * rk;
-      I.data[k * 4 + 1] = (240 - 118 * fo) * v * e * rk;
-      I.data[k * 4 + 2] = (250 - 138 * fo) * v * e * rk;
-      I.data[k * 4 + 3] = 255;
+  g.putImageData(I, 0, 0);
+  g.scale(d, d);
+  // spruce, back to front
+  g.fillStyle = INK;
+  for (let y = 4; y < H; y += 5)
+    for (let x = (y % 10) * 0.5; x < W; x += 6.5) {
+      const a = Math.sin(x * 12.99 + y * 78.23) * 43758.5,
+        r = a - Math.floor(a),
+        px = x + (r - 0.5) * 5,
+        z = Z[Math.min(H - 1, y) * W + Math.max(0, Math.min(W - 1, px | 0))];
+      if (z != z) continue;
+      const wx = unX(px, z);
+      if (hgt(wx, z, M.f) * 1.25 < 0.25 + r * 0.6) continue;
+      const k = 5.5 + r * 3.5;
+      g.beginPath();
+      g.moveTo(px, y - k);
+      g.lineTo(px + k * 0.3, y);
+      g.lineTo(px - k * 0.3, y);
+      g.fill();
     }
-  q.putImageData(I, 0, 0);
-  g.imageSmoothingQuality = "high";
-  g.drawImage(t, 0, 0, K, K);
-  if (M.lake) {
-    g.fillStyle = "#3f86c9";
-    g.beginPath();
-    g.arc((M.lake[0] / M.S + 0.5) * K, (M.lake[1] / M.S + 0.5) * K, (M.lake[2] / M.S) * K, 0, 7);
-    g.fill();
-  }
-  B = o;
-}
-function view() {
-  const c = $("c"),
-    w = c.clientWidth,
-    h = c.clientHeight,
-    k = (Math.max(w, h) * z) / M.S,
-    px = cx ?? (s ? s.x : 0),
-    pz = cx == null ? (s ? s.z : 0) : cz;
-  return { w, h, k, ox: w / 2 - px * k, oy: h / 2 - pz * k };
+  A = c;
 }
 function draw() {
-  if (tab != "mapw" || !M) return;
-  if (!B) bake();
-  const [x] = fit($("c")),
-    v = view(),
-    S = M.S * v.k,
-    X = (a) => v.ox + a * v.k,
-    Y = (a) => v.oy + a * v.k;
-  x.fillStyle = "#8fa0b0";
-  x.fillRect(0, 0, v.w, v.h);
-  x.drawImage(B, v.ox - S / 2, v.oy - S / 2, S, S);
-  x.lineCap = "round";
-  x.strokeStyle = "#44566a";
-  x.lineWidth = 2;
-  x.setLineDash([7, 5]);
+  if (!M || !$("map").clientHeight) return;
+  lay();
+  if (!A || A.W != W || A.H != H) {
+    terrain();
+    A.W = W;
+    A.H = H;
+  }
+  const c = $("c"),
+    g = c.getContext("2d");
+  c.width = A.width;
+  c.height = A.height;
+  g.drawImage(A, 0, 0);
+  g.scale(A.width / W, A.height / H);
+  g.lineCap = "butt";
+  const path = (P) => {
+    g.beginPath();
+    P.forEach((p, i) => g[i ? "lineTo" : "moveTo"](...p));
+  };
   for (const l of M.lifts || []) {
-    x.beginPath();
-    l.forEach((p, i) => (i ? x.lineTo(X(p[0]), Y(p[1])) : x.moveTo(X(p[0]), Y(p[1]))));
-    x.stroke();
+    const a = l[0],
+      b = l[l.length - 1],
+      P = [at(a[0], a[1]), at(b[0], b[1])],
+      n = 9;
+    g.strokeStyle = INK;
+    g.lineWidth = 1.5;
+    path(P);
+    g.stroke();
+    for (let i = 0; i <= n; i++) {
+      const x = P[0][0] + ((P[1][0] - P[0][0]) * i) / n,
+        y = P[0][1] + ((P[1][1] - P[0][1]) * i) / n;
+      g.fillStyle = INK;
+      g.fillRect(x - 3.5, y - 1.5, 7, 3);
+    }
   }
-  x.setLineDash([]);
-  for (const q of M.kick) {
-    const [a, b, sn, cs, len, wd] = q,
-      P = (u, w) => [X(a + sn * u + cs * w), Y(b + cs * u - sn * w)];
-    x.fillStyle = "#1f6fd6";
-    x.beginPath();
-    for (const [u, w] of [
-      [0, -wd / 2],
-      [len, -wd / 2],
-      [len, wd / 2],
-      [0, wd / 2],
-    ])
-      x.lineTo(...P(u, w));
-    x.fill();
+  // each line is a pair of tracks
+  g.strokeStyle = RED;
+  g.lineWidth = 1.2;
+  for (const [, x, z] of V?.spots || [])
+    for (const o of [-2.2, 2.2]) {
+      const P = [];
+      for (let q = z; q < Z1 - 30; q += 12) {
+        const p = at(x, q);
+        P.push([p[0] + o, p[1]]);
+      }
+      path(P);
+      g.stroke();
+    }
+  // a bar for a jump, as thick as it is big. A stick for a rail
+  const ink = (P, w) => {
+    path(P);
+    g.lineWidth = w + 3;
+    g.strokeStyle = "#fff";
+    g.stroke();
+    g.lineWidth = w;
+    g.strokeStyle = INK;
+    g.stroke();
+  };
+  for (const [x, z, sn, cs, l, w] of M.kick) {
+    const q = (b) => at(x + sn * l + cs * b, z + cs * l - sn * b);
+    ink([q(-w * 0.8), q(w * 0.8)], Math.max(2.5, (w - 4) * 0.95));
   }
-  x.strokeStyle = "#c22d16";
-  x.lineWidth = Math.max(2.5, v.k * 0.7);
   for (const r of M.rails) {
-    x.beginPath();
-    r.forEach((p, i) => (i ? x.lineTo(X(p[0]), Y(p[1])) : x.moveTo(X(p[0]), Y(p[1]))));
-    x.stroke();
+    const a = at(...r[0]),
+      b = at(...r[r.length - 1]),
+      k = Math.max(1, 10 / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1)),
+      c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    ink([a, b].map((p) => [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]), 2.5);
   }
-  if (s?.mk) {
-    x.beginPath();
-    x.arc(X(s.mk[0]), Y(s.mk[1]), 8, 0, 7);
-    x.lineWidth = 4;
-    x.strokeStyle = "#0d1722";
-    x.stroke();
-  }
-  if (ghost && mode == "build") {
-    const len = [12, 10, 15, 14, 12, 7, 12][obj] || 12,
-      e = [ghost[0] + Math.sin(ang) * len, ghost[1] + Math.cos(ang) * len];
-    x.strokeStyle = "#ff6a2b";
-    x.lineWidth = Math.max(6, v.k * 1.6);
-    x.beginPath();
-    x.moveTo(X(ghost[0]), Y(ghost[1]));
-    x.lineTo(X(e[0]), Y(e[1]));
-    x.stroke();
-    x.fillStyle = "#fff";
-    x.beginPath();
-    x.arc(X(ghost[0]), Y(ghost[1]), 5, 0, 7);
-    x.fill();
-  }
-  if (s) {
-    x.save();
-    x.translate(X(s.x), Y(s.z));
-    x.rotate(Math.PI - s.y);
-    x.beginPath();
-    x.moveTo(0, -15);
-    x.lineTo(10, 11);
-    x.lineTo(0, 5);
-    x.lineTo(-10, 11);
-    x.closePath();
-    x.fillStyle = "#ff6a2b";
-    x.strokeStyle = "#fff";
-    x.lineWidth = 3;
-    x.stroke();
-    x.fill();
-    x.restore();
-  }
+  spots();
+  flag(V?.mk);
+  me();
+}
+// ---------- on top of it ----------
+function spots() {
+  if (!M || !V || !W) return;
+  $("spots").innerHTML = V.spots
+    .map(([n, x, z], i) => {
+      const p = at(x, z);
+      return `<button data-s="${i}" style="left:${p[0].toFixed(1)}px;top:${(p[1] + 6).toFixed(1)}px">${n.replace(/ line$/, "")}</button>`;
+    })
+    .join("");
+}
+const put = (e, x, z, r = "") => {
+  const p = at(x, z);
+  e.hidden = false;
+  e.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)${r}`;
+};
+function flag(m) {
+  if (m && M && W) put($("mk"), m[0], m[1]);
+}
+function me() {
+  if (!s || !M || !W) return;
+  const e = $("me");
+  e.className = s.d ? "down" : "";
+  put(e, s.x, s.z, s.d ? "" : ` rotate(${(Math.PI - s.y).toFixed(2)}rad)`);
+  flag(s.mk);
+}
+const ROW = {
+  menu: [["Ride", "reset"]],
+  play: [["Respawn", "reset"], ["Marker", "mark"], ["Camera", "cam"], ["Replay", "open"], ["", "pause"]],
+  replay: [["Pause", "play"], ["Camera", "rcam"], ["Speed", "speed"], ["Save", "save"], ["Close", "close"]],
+  rest: [["Resume", "pause"], ["Respawn", "reset"], ["Replay", "open"]],
+};
+function acts() {
+  const v = V.v == "load" ? "menu" : V.v;
+  $("act").innerHTML = (ROW[v] || ROW.rest)
+    .map(([n, a]) => `<button data-a="${a}"${n ? "" : ' class="p" aria-label="Pause"'}>${n}</button>`)
+    .join("");
+  $("scrub").hidden = v != "replay";
+  if (W && $("map").clientHeight != H) draw();
+}
+function rep() {
+  if (V?.v != "replay") return;
+  if (!drag) $("tl").firstElementChild.style.left = (Rp.tm / Rp.len) * 100 + "%";
+  const b = (a, t) => {
+    const e = document.querySelector(`[data-a=${a}]`);
+    if (e && e.textContent != t) e.textContent = t;
+  };
+  b("play", Rp.play ? "Pause" : "Play");
+  b("rcam", Rp.cam);
+  b("speed", Rp.sp);
+  b("save", Rp.msg == "Saved" ? "Saved" : "Save");
 }
 {
-  const c = $("c"),
-    T = new Map();
-  let mv = 0,
-    d0 = 0;
-  c.addEventListener("pointerdown", (e) => {
-    T.set(e.pointerId, [e.clientX, e.clientY]);
-    mv = 0;
-    d0 = 0;
-    try {
-      c.setPointerCapture(e.pointerId);
-    } catch {}
+  const t = $("tl"),
+    go = (e) => {
+      const r = t.getBoundingClientRect(),
+        f = Math.max(0, Math.min(1, (e.clientX - r.x) / r.width));
+      t.firstElementChild.style.left = f * 100 + "%";
+      if (Rp) cmd("rep", { k: "seek", v: f * Rp.len });
+    };
+  t.addEventListener("pointerdown", (e) => {
+    drag = 1;
+    t.setPointerCapture(e.pointerId);
+    go(e);
   });
-  c.addEventListener("pointermove", (e) => {
-    const p = T.get(e.pointerId);
-    if (!p || !M) return;
-    const v = view();
-    if (cx == null) {
-      cx = s ? s.x : 0;
-      cz = s ? s.z : 0;
-    }
-    if (T.size == 1) {
-      const dx = e.clientX - p[0],
-        dy = e.clientY - p[1];
-      mv += Math.hypot(dx, dy);
-      if (mv > 8) {
-        cx -= dx / v.k;
-        cz -= dy / v.k;
-      } else return;
-    }
-    T.set(e.pointerId, [e.clientX, e.clientY]);
-    if (T.size == 2) {
-      const [a, b] = [...T.values()],
-        d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (d0) z = Math.max(1, Math.min(16, (z * d) / d0));
-      d0 = d;
-      mv = 99;
-    }
-    draw();
+  t.addEventListener("pointermove", (e) => drag && go(e));
+  for (const n of ["pointerup", "pointercancel"]) t.addEventListener(n, () => (drag = 0));
+}
+// a quick, still tap. A palm resting on the glass does nothing
+{
+  let d = null;
+  const c = $("c");
+  c.addEventListener("pointerdown", (e) => (d = d || !e.isPrimary ? null : [e.clientX, e.clientY, e.timeStamp]));
+  c.addEventListener("pointercancel", () => (d = null));
+  c.addEventListener("pointerup", (e) => {
+    const o = d;
+    d = null;
+    if (!o || !Z || e.timeStamp - o[2] > 500 || Math.hypot(e.clientX - o[0], e.clientY - o[1]) > 14) return;
+    const z = Z[Math.min(H - 1, Math.round(e.clientY)) * W + Math.min(W - 1, Math.round(e.clientX))],
+      x = unX(e.clientX, z);
+    if (z == z && Math.max(Math.abs(x), Math.abs(z)) < M.S * 0.46) cmd("tp", { x, z });
   });
-  const up = (e) => {
-    if (!T.delete(e.pointerId) || e.type == "pointercancel" || mv > 8 || !M || T.size) return;
-    const v = view(),
-      r = c.getBoundingClientRect(),
-      x = (e.clientX - r.x - v.ox) / v.k,
-      w = (e.clientY - r.y - v.oy) / v.k;
-    if (Math.max(Math.abs(x), Math.abs(w)) > M.S * 0.46) return;
-    if (mode == "go") (cmd("tp", { x, z: w }), (cx = null));
-    else {
-      ghost = [x, w];
-      mapUI();
-      draw();
-    }
-  };
-  c.addEventListener("pointerup", up);
-  c.addEventListener("pointercancel", up);
 }
-// ---------- tune ----------
-function tuneUI() {
-  if (document.activeElement?.type == "range" && $("tune").contains(document.activeElement) && $("tune").dataset.pn == V.pn)
-    return;
-  $("tune").dataset.pn = V.pn;
-  $("tune").innerHTML =
-    '<h2>How forgiving is it?</h2><div class="row">' +
-    V.pre.map((k) => chip("pre", k, k == V.pn, k)).join("") +
-    '</div><h2>Time and weather</h2><div class="row">' +
-    V.skies.map(([k, n]) => chip("sky", k, k == V.sky, n)).join("") +
-    `</div><h2>Start speed</h2><div class="row"><button data-sp="-4">Slower</button><button disabled>${V.sp} km/h</button><button data-sp="4">Faster</button><button data-c="stance">${V.sw ? "Switch" : "Regular"}</button></div><h2>Physics, changes live</h2>` +
-    V.tw
-      .map(
-        ([k, n, a, b, st, v]) =>
-          `<label><span>${n}</span><output>${(+v).toFixed(2)}</output><input type="range" data-tw="${k}" min="${a}" max="${b}" step="${st}" value="${v}" aria-label="${n}"></label>`,
-      )
-      .join("");
-}
-// ---------- replay ----------
-function repUI() {
-  if (V.v != "replay") {
-    $("rep").innerHTML =
-      '<h2>Your last 40 seconds are always recorded.</h2><button data-r="open" style="width:100%;min-height:64px" aria-pressed="true">Watch the replay</button><p class="d">Then scrub, change the camera and save a video from here.</p>';
-    return;
-  }
-  $("rep").innerHTML =
-    '<b id="rt" style="font-size:20px"></b><input type="range" id="rs" min="0" max="1" step=".02" aria-label="Replay time"><div class="d" id="ri"></div><div class="row" style="margin-top:10px"><button data-r="play" id="rpb">Pause</button><button data-r="speed" id="rsb">1x</button><button data-r="cam" id="rcb">Camera</button><button data-r="key" id="rkb">Add keyframe</button><button data-r="clear">Clear keyframes</button><button data-r="save">Save video</button><button data-r="close">Close</button></div>';
-  repTick();
-}
-let sk = 0;
-function repTick() {
-  if (tab != "rep" || !$("rs") || !Rp) return;
-  $("rs").max = Rp.len;
-  if (!sk) $("rs").value = Rp.tm;
-  $("rt").textContent = Rp.tr || "Riding";
-  $("ri").textContent = `${Rp.tm.toFixed(1)} of ${Rp.len.toFixed(1)} s${Rp.msg ? ". " + Rp.msg : ""}`;
-  $("rpb").textContent = Rp.play ? "Pause" : "Play";
-  $("rsb").textContent = "Speed " + Rp.sp;
-  $("rcb").textContent = Rp.cam;
-  $("rkb").textContent = Rp.keys ? `Add keyframe (${Rp.keys})` : "Add keyframe";
-}
-document.addEventListener("input", (e) => {
-  const d = e.target;
-  if (d.dataset.tw) {
-    d.previousElementSibling.textContent = (+d.value).toFixed(2);
-    cmd("tw", { k: d.dataset.tw, v: +d.value });
-  } else if (d.id == "rs") {
-    sk = 1;
-    cmd("rep", { k: "seek", v: +d.value });
-    clearTimeout(repTick.t);
-    repTick.t = setTimeout(() => (sk = 0), 250);
-  }
-});
-document.addEventListener("change", (e) => e.target.type == "range" && e.target.blur());
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
-  if (!b || b.disabled) return;
-  const d = b.dataset;
-  if (d.b != "clear") clr = 0;
-  if (d.tab) go(d.tab, d.m);
-  else if (d.c) {
-    if (d.c == "pause" && V?.v == "menu") cmd("reset");
-    else if (d.c == "pause" && V?.v == "replay") cmd("rep", { k: "close" });
-    else cmd(d.c);
-  } else if (d.z != null) {
-    if (+d.z) z = Math.max(1, Math.min(16, z * d.z));
-    else cx = null;
-    draw();
-  } else if (d.park) cmd("park", { k: d.park });
-  else if (d.spot != null) {
-    cx = null;
-    cmd("spot", { i: +d.spot });
-  } else if (d.obj != null) {
-    obj = +d.obj;
-    mapUI();
-    draw();
-  } else if (d.g) {
-    open = open == d.g ? null : d.g;
-    tricksUI();
-  } else if (d.pre) cmd("preset", { k: d.pre });
-  else if (d.sky) cmd("sky", { k: d.sky });
-  else if (d.sp) cmd("speed", { d: +d.sp });
-  else if (d.r) {
-    cmd("rep", { k: d.r });
-  } else if (d.b == "l" || d.b == "r") {
-    ang += ((d.b == "l" ? 1 : -1) * Math.PI) / 12;
-    draw();
-  } else if (d.b == "put" && ghost) cmd("put", { o: obj, x: ghost[0], z: ghost[1], r: ang });
-  else if (d.b == "ride" && ghost) cmd("tp", { x: ghost[0] - Math.sin(ang) * 28, z: ghost[1] - Math.cos(ang) * 28 });
-  else if (d.b == "undo") cmd("undo");
-  else if (d.b == "clear") {
-    if (clr) {
-      clr = 0;
-      cmd("clear");
-    } else {
-      clr = 1;
-      mapUI();
-    }
-  }
+  if (!b) return;
+  if (b.dataset.s) return cmd("spot", { i: +b.dataset.s });
+  const a = b.dataset.a;
+  if (V?.v == "replay") cmd("rep", { k: a == "rcam" ? "cam" : a });
+  else if (a == "open") cmd("rep", { k: "open" });
+  else cmd(a);
 });
-addEventListener("resize", () => ui());
-go("ride");
+addEventListener("resize", draw);
 const hi = () => {
   if (!V || !M) {
     L.send({ t: "hello" });
@@ -639,3 +314,4 @@ const hi = () => {
   }
 };
 hi();
+document.fonts?.ready.then(() => spots());

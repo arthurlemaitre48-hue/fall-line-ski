@@ -38,6 +38,7 @@ import { Ragdoll } from "./ragdoll.js";
 import { Motion } from "./motion.js";
 import { PARKS } from "./parks.js";
 import { Rig, VIEWS, Film, plan, beside } from "./camera.js";
+import * as UI from "./menu.js";
 // three skies, each measured from one photograph: ambient, horizon and fog colours come with it (tools/sky.py)
 // el/az: where the sun stands over the park. sun, si: its colour and strength
 const SKY = {
@@ -180,7 +181,7 @@ const S = {
   ov: store.get("ov2", false),
   state: "boot",
 };
-if (!PARKS[S.place]) S.place = "cloudline";
+S.place = "cloudline";
 const qp = new URLSearchParams(location.search);
 if (qp.get("q")) S.q = qp.get("q");
 if (qp.get("safe")) S.q = "low";
@@ -236,7 +237,6 @@ let sk = null;
 const input = new Input(),
   snd = new Sound();
 snd.on = S.snd;
-snd.mus = S.mus;
 const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: Q.ms });
 const comp = new EffectComposer(R, rt);
 comp.renderToScreen = true;
@@ -637,25 +637,49 @@ function settle() {
   P.pend = null;
 }
 let nT = 0;
+const NOTE = { "Session marker set": "Marker set", "Spawn set": "", "Off the lift": "", Splash: "In the lake" };
 function note(a, b = "") {
+  a = NOTE[a] ?? a;
   $("n1").textContent = a;
-  $("n2").textContent = b;
-  $("note").className = "on";
-  nT = 1.8;
+  $("n2").textContent = b && " " + b;
+  $("note").className = a ? "on" : "";
+  nT = 1.6;
 }
 let lbT = 0;
+const FELL = {
+  "landed upside down": "Upside down",
+  "leaning sideways": "Off axis",
+  "skis sideways": "Landed sideways",
+  "still holding the grab": "Held the grab",
+};
+// what to call a fall, in the words you would use on the lift
+function fell(w) {
+  if (w) return FELL[w] || w[0].toUpperCase() + w.slice(1);
+  const p = P.pos;
+  if (/lost balance/.test($("trick").raw)) return "Slipped off";
+  if (world.hitTree(p.x, p.y, p.z, 0.8)) return "Hit a tree";
+  if (world.hitRock(p.x, p.y, p.z)) return "Hit a rock";
+  if (world.hitHouse(p.x, p.y, p.z)) return "Hit a wall";
+  return "Caught an edge";
+}
+// names are called when the skis touch down, never while you are still in the air
 function label(t, done) {
   const e = $("trick");
-  if (!t) {
+  if (!t || !done) {
     if (!done && lbT <= 0) e.className = "";
     return;
   }
-  e.textContent = t;
-  e.className = "live";
-  if (done) {
-    lbT = 2.2;
-    link.send({ t: "trick", n: t, p: "" });
-  }
+  const f = /^Bail(: (.*))?$/.exec(t),
+    w = f ? fell(f[2]) : t[0] + t.slice(1).replace(", lost balance", "").toLowerCase();
+  e.raw = t;
+  link.send({ t: "trick", n: t, p: "" });
+  if (t == "Straight Air" && G.air < 1.2) return;
+  lbT = f ? 2.4 : 1.7;
+  e.innerHTML = "<i><u></u><u></u></i><b></b>";
+  e.lastChild.textContent = w;
+  e.className = "";
+  e.offsetWidth;
+  e.className = f ? "live fall" : "live";
 }
 function buzz(ms, s) {
   try {
@@ -2085,13 +2109,13 @@ const RS = { t: 0, play: true, sp: 1, cam: 0, ui: true, rec: null, tri: V() },
   SPD = [0.1, 0.25, 0.5, 1, 2];
 function replayOpen() {
   if (!rp || rp.len < 1) {
-    note("Ride first, then replay");
+    note("Nothing to replay yet");
     return;
   }
-  show("hud");
+  show("");
   S.state = "replay";
   document.body.dataset.v = "replay";
-  $("hud").hidden = true;
+  $("rst").textContent = "";
   $("rep").hidden = false;
   hat(0);
   Object.assign(RS, { t: Math.max(0, rp.len - 8), play: true, sp: 3, cam: 0, ui: true, rec: null });
@@ -2105,14 +2129,15 @@ function replayClose() {
   $("rep").hidden = true;
   S.state = "pause";
   sk.head.visible = true;
-  spdUI();
+  S.sub = "x";
   show("pause");
 }
 function repUI() {
   $("rpl").textContent = RS.play ? "Pause" : "Play";
   $("rsp").textContent = SPD[RS.sp] + "x";
   $("rcm").textContent = RC[RS.cam];
-  $("rky").textContent = rp.keys.length ? `Keyframe (${rp.keys.length})` : "Keyframe";
+  $("rky").textContent = rp.keys.length ? "Keyframe " + (rp.keys.length + 1) : "Keyframe";
+  $("rcl").hidden = !rp.keys.length;
   $("rtl").max = rp.len;
   $("rkm").innerHTML = rp.keys.map((k) => `<i style="left:${(k.t / rp.len) * 100}%"></i>`).join("");
   $("rep").className = RS.ui ? "" : "off";
@@ -2152,7 +2177,7 @@ function exportClip() {
   if (RS.rec) return;
   const c = $("c");
   if (!c.captureStream || !window.MediaRecorder) {
-    $("rst").textContent = "This device cannot record video";
+    $("rst").textContent = "No video on this device";
     return;
   }
   const ty =
@@ -2184,7 +2209,7 @@ function exportClip() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 9e3);
     }
-    $("rst").textContent = "Saved " + n;
+    $("rst").textContent = "Saved";
   };
   RS.end = RS.t < rp.len - 1 ? rp.len : rp.len;
   if (RS.t > rp.len - 1) RS.t = 0;
@@ -2200,6 +2225,7 @@ function replayTick(dt, t) {
     if (e.a || e.hold) repDo.play();
     if (e.x) repDo.key();
     if (e.y) repDo.hide();
+    if (e.f4) repDo.save();
     if (e.right) repDo.cam(1);
     if (e.left) repDo.cam(-1);
     if (e.up) RS.sp = Math.min(4, RS.sp + 1);
@@ -2250,7 +2276,7 @@ function replayTick(dt, t) {
   else if (RS.cam == 3) q = RS.tri.clone();
   if (RS.cam == 5 && rp.path(RS.t, cam)) {
   } else if (RS.cam == 4 || RS.cam == 5) {
-    if (RS.cam == 5) $("rst").textContent = "Add keyframes with the free camera first";
+    if (RS.cam == 5) $("rst").textContent = "Set keyframes from the free camera";
     const I = inp,
       f2 = V(Math.sin(DR.yaw), 0, Math.cos(DR.yaw)),
       r2 = V(-f2.z, 0, f2.x),
@@ -2291,8 +2317,8 @@ function replayTick(dt, t) {
   }
   spray.update(RS.play ? dt * SPD[RS.sp] : 0, 0);
   if (document.activeElement != $("rtl") || RS.play) $("rtl").value = RS.t;
-  $("rtm").textContent = `${RS.t.toFixed(1)} / ${rp.len.toFixed(1)} s`;
-  $("rnm").textContent = f.tr || "";
+  $("rtm").textContent = RS.t.toFixed(1) + " s";
+  if ($("rnm").textContent != (f.tr || "")) $("rnm").textContent = f.tr || "";
   if ((RS.lk = (RS.lk || 0) - dt) < 0) {
     RS.lk = 0.1;
     link.send({
@@ -2434,9 +2460,10 @@ const link = new Link("game", (m) => {
   const a = m.a,
     ride = () => {
       if (S.state == "drone") drone(false);
-      if (S.state == "pause" || (S.state == "tweak" && !S.tm)) pause();
-      if (S.state == "replay") {
-        replayClose();
+      if (S.state == "replay") replayClose();
+      if (S.state == "tweak" || S.state == "pause") {
+        S.tm = S.tb = 0;
+        S.state = "pause";
         pause();
       }
       if (S.state == "menu" && world.H) start();
@@ -2447,47 +2474,18 @@ const link = new Link("game", (m) => {
     if (w != "menu" && S.state == "play") spawn();
   }
   if (a == "mark" && S.state == "play") mark(P.pos.x, P.pos.z, Math.atan2(P.vel.x, P.vel.z));
-  if (a == "cam") nextCam();
-  if (a == "sky" && world.H) {
-    applySky(m.k);
-    if (S.state == "menu") menuUI();
-  }
-  if (a == "pause") pause();
+  if (a == "cam" && S.state == "play") nextCam();
+  if (a == "pause") S.state == "play" ? pause() : ride();
   if (a == "spot" && world.H) {
     setSpot(m.i);
     ride();
     spawn();
     warm();
-    note(SP.n);
   }
   if (a == "tp" && world.H) {
     const g = world.grad(m.x, m.z, 8);
     ride();
     mark(cl(m.x, -960, 960), cl(m.z, -960, 960), Math.atan2(-g[0], -g[1]), 1);
-  }
-  if (a == "park" && PARKS[m.k] && m.k != S.place && S.state != "load") loadPlace(m.k);
-  if (a == "put" && world.H && OBJ[m.o]) {
-    placeAt(OBJ[m.o][1], cl(m.x, -960, 960), cl(m.z, -960, 960), m.r);
-  }
-  if (a == "undo" && world.H) undoObj();
-  if (a == "clear" && world.H) {
-    world.placed.length = 1;
-    if (world.placed[0]) undoObj();
-    else world.placed.length = 0;
-  }
-  if (a == "speed") SP.sp = cl(SP.sp + m.d, 0, 110);
-  if (a == "stance") SP.sw = !SP.sw;
-  if (a == "preset") {
-    PN = m.k;
-    preset(0);
-  }
-  if (a == "tw" && TW[m.k]) {
-    K[m.k] = cl(+m.v, TW[m.k][2], TW[m.k][3]);
-    store.set("tw5", K);
-    store.set("mine5", { ...K });
-    PN = "My setup";
-    store.set("pn5", PN);
-    if (S.state == "tweak") tweakUI();
   }
   if (a == "rep") {
     if (m.k == "open") {
@@ -2504,25 +2502,7 @@ const link = new Link("game", (m) => {
   deckState();
 });
 function deckState() {
-  link.send({
-    t: "v",
-    v: S.state,
-    park: S.place,
-    parks: Object.entries(PARKS).map(([k, p]) => [k, p.n]),
-    spots: (world.spots || []).map((q) => q.n),
-    sky: S.sky,
-    skies: [["cycle", "Full day"], ...Object.entries(SKY).map(([k, q]) => [k, q.n])],
-    pn: PN,
-    pre: Object.keys(PRE),
-    tw: Object.keys(TW)
-      .filter((k) => k != "stab")
-      .map((k) => [k, TW[k][0], TW[k][2], TW[k][3], TW[k][4], K[k]]),
-    obj: OBJ.map((o) => o[0]),
-    sp: SP.sp,
-    sw: SP.sw,
-    bd: !!sk?.bd,
-    np: (world.placed || []).length,
-  });
+  link.send({ t: "v", v: S.state, spots: (world.spots || []).map((q) => [q.n, q.x, q.z]), mk: [SP.x, SP.z] });
 }
 function sendMap() {
   if (!world.H) return;
@@ -2543,12 +2523,8 @@ function sendMap() {
     f,
     S: world.S,
     place: PARKS[S.place].n,
-    runs: [],
     lifts: world.lifts.map((l) => l.p),
-    route: null,
     lake: world.lake,
-    hw: world.hw,
-    L: world.L,
     ...objMap(),
   });
 }
@@ -2560,222 +2536,254 @@ function objMap() {
     ),
   };
 }
-const sendObj = () => {
-  link.send({ t: "obj", ...objMap() });
-  deckState();
-};
+const sendObj = () => link.send({ t: "obj", ...objMap() });
 function show(id) {
-  for (const e of ["menu", "hud", "pause", "tweak", "load"]) $(e).hidden = e != id;
-  if (id != "hud") {
-    $("drone").hidden = true;
-    ring.visible = false;
+  const ld = $("load");
+  if (!ld.hidden && id != "load" && !ld.className.includes("out")) {
+    ld.classList.add("out");
+    setTimeout(() => (ld.hidden = ld.classList.contains("out")), 550);
+  } else if (id == "load") {
+    ld.classList.remove("out");
+    ld.hidden = false;
   }
-  $("rep").hidden = true;
+  for (const e of ["menu", "hud", "pause", "tweak"]) $(e).hidden = e != id;
+  $("drone").hidden = $("rep").hidden = true;
+  ring.visible = false;
   document.body.dataset.v = id;
-  setTimeout(deckState, 0);
-  setTimeout(() => {
-    if (id != "hud") (id == "menu" ? document.querySelector(".mm button") : focusables()[0])?.focus({ preventScroll: true });
-    else document.activeElement?.blur();
-  }, 30);
+  UI.open(id && document.querySelector(`#${id} [data-sk]:not([hidden])`), id == "pause" && !S.sub);
+  S.sub = "";
+  deckState();
 }
-const focusables = () =>
-  [...document.querySelectorAll(".screen:not([hidden]) button,.screen:not([hidden]) a,.screen:not([hidden]) input")].filter(
-    (e) => e.offsetParent && !e.disabled,
-  );
-function nav(e) {
-  const L = focusables();
-  if (!L.length) return;
-  const c = document.activeElement;
-  if (!L.includes(c)) {
-    L[0].focus();
-    return;
-  }
-  if (c.dataset.c && e.nx) {
-    look(c.dataset.c, e.nx);
-    return;
-  }
-  if (c.type == "range" && e.nx) {
-    c.value = +c.value + e.nx * c.step;
-    c.dispatchEvent(new Event("input", { bubbles: true }));
-    return;
-  }
-  if (e.nx || e.ny) {
-    const a = c.getBoundingClientRect(),
-      ax = a.x + a.width / 2,
-      ay = a.y + a.height / 2;
-    let b = null,
-      bs = 1e9;
-    for (const o of L) {
-      if (o == c) continue;
-      const r = o.getBoundingClientRect(),
-        dx = r.x + r.width / 2 - ax,
-        dy = r.y + r.height / 2 - ay,
-        al = dx * e.nx + dy * (e.nx ? 0 : e.ny),
-        ac = Math.abs(e.nx ? dy : dx);
-      if (al <= 4) continue;
-      const s = al + ac * 2.4;
-      if (s < bs) {
-        bs = s;
-        b = o;
-      }
-    }
-    if (b) {
-      b.focus();
-      b.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-  }
-  if (e.a && input.kind == "pad") c.click();
-}
-const btn = (k, v, on, t) => `<button data-${k}="${v}" aria-pressed="${on}">${t}</button>`;
+// pages live inside the menu screen; settings and controls also open from the pause list
 function page(p) {
   const was = S.page;
   S.page = p;
-  if (p == "cust") {
+  if (S.state == "pause") {
+    if (p == "main") return show("pause");
+    S.sub = p;
+  } else if (p == "cust") {
     demo(false);
     pose0();
     RP.copy(P.pos);
     warm();
   } else if (!DM.on || was == "cust") demo(true);
   for (const e of document.querySelectorAll("#menu [data-pg]")) e.hidden = e.dataset.pg != p;
-  $("go").hidden = p != "park";
-  document.querySelector(".foot").hidden = p != "main";
-  $("dem").hidden = p == "cust";
-  document.body.dataset.pg = p;
-  const f = document.querySelector(`#menu [data-pg="${p}"] button`);
-  setTimeout(
-    () => (document.querySelector(`#menu [data-pg="${p}"] [aria-pressed=true]`) || f)?.focus({ preventScroll: true }),
-    30,
-  );
+  if ($("menu").hidden) show("menu");
+  document.body.dataset.v = p == "main" ? "menu" : "page";
+  if (p == "help") helpUI();
+  UI.open(document.querySelector(`#menu [data-pg="${p}"]`), p != "main" && !(was == "help" || was == "tweak"));
 }
-function menuUI() {
-  $("mpark").textContent = PARKS[S.place].n;
-  $("dpk").textContent = PARKS[S.place].n;
-  $("places").innerHTML = Object.entries(PARKS)
-    .map(([k, p]) => btn("p", k, k == S.place, `<img src="img/${k}.jpg" alt=""><b>${p.n}</b><span>${p.d}</span>`))
-    .join("");
-  $("spots").innerHTML = (world.spots || []).map((s, i) => btn("r", i, i == S.spot, s.n)).join("");
-  $("skies").innerHTML = [["cycle", { n: "Full day" }], ...Object.entries(SKY)]
-    .map(([k, s]) => btn("s", k, k == S.sky, s.n))
-    .join("");
-  $("quals").innerHTML = Object.keys(QS)
-    .map((k) => btn("q", k, k == S.q, k[0].toUpperCase() + k.slice(1)))
-    .join("");
-  custUI();
+// a new graphics level needs a fresh start
+const newQ = () => !qp.get("q") && S.q != store.get("q", S.q);
+// B, Esc and the Android back gesture
+function back() {
+  if (S.state == "tweak") {
+    const t = S.tb;
+    S.tb = 0;
+    if (S.tm) {
+      S.tm = 0;
+      toMenu();
+      S.page = "tweak";
+      return page("set");
+    }
+    S.state = "pause";
+    if (!t) return pause();
+    S.page = "tweak";
+    return page("set");
+  }
+  if (S.state == "replay") return replayClose();
+  if (S.state == "drone") return drone(false);
+  if (S.state == "pause" && !$("menu").hidden) {
+    S.sub = "x";
+    return page(S.page == "help" ? "set" : "main");
+  }
+  if (S.state == "pause") return pause();
+  if (S.state == "menu" && S.page != "main") {
+    if (S.page == "set" && newQ()) return location.reload();
+    page(S.page == "help" ? "set" : "main");
+  }
 }
-const hx = (i) => "#" + COL[i].toString(16).padStart(6, "0"),
-  CR = [
-    ["gear", "Ride"],
-    ["top", "Top"],
-    ["tc", "Top colour"],
-    ["ac", "Second colour"],
-    ["pants", "Pants"],
-    ["pc", "Pants colour"],
-    ["head", "Head"],
-    ["hc", "Head colour"],
-    ["eye", "Eyewear"],
-    ["skis", "Graphic"],
-  ];
-function custUI() {
-  $("fits").innerHTML = FITS.map(
-    (f, i) => `<button data-f="${i}"><u style="background:${hx(f.tc)}"></u><u style="background:${hx(f.pc)}"></u>${f.n}</button>`,
-  ).join("");
-  $("cust").innerHTML = CR.map(
-    ([k, n]) =>
-      `<button class="row" data-c="${k}"><span>${n}</span><i data-step="-1">‹</i><b>${PARTS[k] ? PARTS[k][S.look[k]] : `<em style="background:${hx(S.look[k])}"></em>`}</b><i data-step="1">›</i></button>`,
-  ).join("");
+const DIFF = [
+    ["Easy", "Easy"],
+    ["Normal", "Realistic"],
+    ["Hard", "No assists"],
+  ].filter((d) => PRE[d[1]]),
+  SKN = ["cycle", ...Object.keys(SKY)],
+  QN = Object.keys(QS).filter((k) => !mob || k != "ultra" || S.q == k),
+  cap = (s) => s[0].toUpperCase() + s.slice(1),
+  fitI = () => FITS.findIndex((f) => Object.keys(f).every((k) => k == "n" || f[k] == S.look[k])),
+  part = (k, n, gap) => ({
+    n,
+    gap,
+    [PARTS[k] ? "of" : "col"]: PARTS[k] ? () => PARTS[k] : COL.map((c) => "#" + c.toString(16).padStart(6, "0")),
+    get: () => S.look[k],
+    set: (v) => look(k, v),
+  });
+UI.rows($("cust"), {
+  fit: {
+    n: "Outfit",
+    of: () => FITS.map((f) => f.n),
+    none: "Mixed",
+    get: fitI,
+    set(v) {
+      Object.assign(S.look, FITS[v], { gear: S.look.gear });
+      dress();
+    },
+  },
+  gear: { n: "Riding", all: PARTS.gear, get: () => S.look.gear, set: (v) => look("gear", v) },
+  tc: part("tc", "Jacket", 1),
+  pc: part("pc", "Pants"),
+  hc: part("hc", "Helmet"),
+  ac: part("ac", "Goggles"),
+  skis: part("skis", "Skis", 1),
+});
+function look(k, v) {
+  S.look[k] = v;
+  dress();
 }
-function look(k, d) {
-  const n = PARTS[k] ? PARTS[k].length : COL.length;
-  S.look[k] = (S.look[k] + d + n) % n;
+function dress() {
+  delete S.look.n;
   store.set("rider", S.look);
   sk.setFit(S.look);
-  custUI();
-  document.querySelector(`[data-c=${k}]`)?.focus();
+  UI.showAll();
 }
-let TO = "General";
-function tweakUI() {
-  $("pn").textContent = PN;
-  $("tws").innerHTML = TS.map(
-    ([n, ks]) =>
-      `<button class="sec" data-o="${n}" aria-expanded="${n == TO}">${n}</button>` +
-      (n == TO
-        ? ks
-            .map((k) => {
-              const [l, , a, b, s] = TW[k];
-              return `<label for="t_${k}"><span>${l}: <output id="o_${k}"></output></span><input type="range" id="t_${k}" data-t="${k}" min="${a}" max="${b}" step="${s}" value="${K[k]}"></label>`;
-            })
-            .join("")
-        : ""),
-  ).join("");
-  for (const [n, ks] of TS) if (n == TO) ks.forEach(twOut);
-}
-const twOut = (k) => {
-  $("o_" + k).textContent = k == "stab" ? (K[k] ? "On" : "Off") : (+K[k]).toFixed(k == "grav" ? 1 : 2);
-};
-function preset(d) {
-  const mine = store.get("mine5", null),
-    L = [...Object.keys(PRE), ...(mine ? ["My setup"] : [])];
-  PN = L[(Math.max(0, L.indexOf(PN)) + d + L.length) % L.length];
-  for (const k in TW) K[k] = TW[k][1];
-  Object.assign(K, PN == "My setup" ? mine : PRE[PN]);
+UI.rows($("sets"), {
+  diff: {
+    n: "Difficulty",
+    all: DIFF.map((d) => d[0]),
+    get: () => DIFF.findIndex((d) => d[1] == PN),
+    set: (v) => preset(DIFF[v][1]),
+  },
+  sky: {
+    n: "Light",
+    of: () => SKN.map((k) => (k == "cycle" ? "Full day" : SKY[k].n)),
+    get: () => SKN.indexOf(S.sky),
+    set(v) {
+      store.set("sky", SKN[v]);
+      applySky(SKN[v]);
+    },
+  },
+  gfx: { n: "Graphics", all: QN.map(cap), get: () => QN.indexOf(store.get("q", S.q)), set: (v) => store.set("q", QN[v]) },
+  snd: {
+    n: "Sound",
+    all: ["Off", "On"],
+    get: () => +S.snd,
+    set(v) {
+      S.snd = snd.on = !!v;
+      store.set("snd", S.snd);
+    },
+  },
+  ...(!Native && document.documentElement.requestFullscreen
+    ? {
+        full: {
+          n: "Full screen",
+          all: ["Off", "On"],
+          get: () => +!!document.fullscreenElement,
+          set(v) {
+            if (!v) return document.exitFullscreen?.();
+            document.documentElement
+              .requestFullscreen({ navigationUI: "hide" })
+              .then(() => screen.orientation?.lock?.("landscape").catch(() => {}))
+              .catch(() => {});
+          },
+        },
+      }
+    : {}),
+});
+document.addEventListener("fullscreenchange", () => UI.show("full"));
+$("sets").insertAdjacentHTML(
+  "beforeend",
+  (Native?.toggleDeck ? '<button class="it" data-a="deck">Second screen</button>' : "") +
+    '<button class="it" data-a="tweakm">Tweak</button><button class="it" data-go="help">Controls</button>',
+);
+UI.rows($("tws"), {
+  pre: {
+    n: "Preset",
+    of: () => [...Object.keys(PRE), ...(store.get("mine5", null) ? ["My setup"] : [])],
+    get() {
+      return this.of().indexOf(PN);
+    },
+    set(v) {
+      preset(this.of()[v]);
+    },
+  },
+  ...Object.fromEntries(
+    TS.flatMap(([, ks]) =>
+      ks.map((k, i) => {
+        const [n, , a, b, st] = TW[k],
+          o = { n, gap: !i, get: () => K[k], set: (v) => tune(k, v) };
+        return ["t_" + k, st == 1 ? { ...o, all: ["Off", "On"] } : { ...o, num: [a, b, st], fmt: (v) => (+v).toFixed(st < 0.1 ? 2 : 1) }];
+      }),
+    ),
+  ),
+});
+function tune(k, v) {
+  K[k] = v;
+  PN = "My setup";
   store.set("tw5", K);
   store.set("pn5", PN);
-  tweakUI();
-}
-document.addEventListener("input", (e) => {
-  if (e.target.id == "rtl") {
-    RS.t = +e.target.value;
-    RS.play = false;
-    repUI();
-    return;
-  }
-  const k = e.target.dataset?.t;
-  if (!k) return;
-  K[k] = +e.target.value;
-  twOut(k);
-  store.set("tw5", K);
-  if (PN != "My setup") {
-    PN = "My setup";
-    $("pn").textContent = PN;
-  }
   store.set("mine5", { ...K });
+  UI.show("pre");
+}
+function preset(n) {
+  PN = n;
+  for (const k in TW) K[k] = TW[k][1];
+  Object.assign(K, PRE[n] || store.get("mine5", {}));
+  store.set("tw5", K);
+  store.set("pn5", PN);
+  UI.showAll();
+}
+let HV = null;
+UI.rows($("hsel"), {
+  hv: { n: "Show", all: ["Controller", "Keyboard"], get: () => HV ?? 0, set: (v) => ((HV = v), helpUI()) },
 });
+function helpUI() {
+  HV ??= input.kind == "key" && !PADDED() && !mob ? 1 : 0;
+  $("cpad").hidden = HV == 1;
+  $("ckey").hidden = HV == 0;
+  UI.show("hv");
+}
+UI.sound((k) => snd.ui(k));
+$("quit").hidden = !Native?.quit;
+function spotUI() {
+  $("spot").textContent = `‹ ${world.spots[S.spot].n} ›`;
+}
 function setSpot(i) {
   S.spot = i;
   const s = world.spots[i];
   Object.assign(SP, { x: s.x, z: s.z, yaw: s.yaw, sp: s.sp, n: s.n, sw: false });
+  spotUI();
 }
-let boot = 1;
+const nextSpot = (d) => setSpot((S.spot + d + world.spots.length) % world.spots.length);
+$("go").addEventListener("side", (e) => nextSpot(e.detail));
 async function loadPlace(id) {
   DM.on = false;
-  $("load").style.backgroundImage = `linear-gradient(#0b142499,#0b1424e6),url(img/${id}.jpg)`;
   S.state = "load";
   S.place = id;
-  store.set("park", id);
   show("load");
-  $("ln").textContent = PARKS[id].n;
   const bar = (f) => {
-    $("lb").style.transform = `scaleX(${f})`;
+    $("lb").style.transform = `translateY(${(f - 1) * 77}%)`;
   };
-  bar(0.05);
+  bar(0.12);
   await new Promise((r) => setTimeout(r, 30));
   world.placed = store.get("ob." + id, []);
   try {
     await world.load(id, structuredClone(PARKS[id]), bar);
   } catch (e) {
-    $("ln").textContent = "Could not load this park. Check the connection, then reload.";
+    $("ln").textContent = "Could not load. Check your connection and reload.";
     console.error(e);
     return;
   }
   bakeInit();
-  bar(0.8);
+  bar(0.9);
   await new Promise((r) => setTimeout(r, 20));
   if (id == "nightshift") DC.h = 21.5;
   else if (DC.h > 19.5) DC.h = 8.5;
-  applySky(qp.get("sky") || PARKS[id].time);
+  const sky = qp.get("sky") || store.get("sky", PARKS[id].time);
+  applySky(SKN.includes(sky) ? sky : PARKS[id].time);
   setSpot(0);
   if (!window.__lock || window.__warm) {
-    bar(0.88);
+    UI.showAll?.();
     pose0();
     RP.copy(P.pos);
     warm();
@@ -2785,10 +2793,11 @@ async function loadPlace(id) {
       tick(1 / 60, 0);
       comp.render(1 / 60);
     });
-    bar(1);
-  } else splitDepth(scene);
-  toMenu(boot ? "main" : "park");
-  boot = 0;
+  } else {
+    splitDepth(scene);
+    UI.showAll();
+  }
+  toMenu();
   sendMap();
 }
 function pose0() {
@@ -2806,7 +2815,6 @@ function toMenu(pg = "main") {
   pose0();
   RP.copy(P.pos);
   warm();
-  menuUI();
   show("menu");
   page(pg);
 }
@@ -2820,34 +2828,27 @@ function start() {
   S.state = "play";
   G.time = 0;
   G.maxv = 0;
+  $("note").className = "";
   show("hud");
-  note(PARKS[S.place].n, SP.n);
-  snd.music(true);
-  sendMap();
 }
 function pause() {
   if (S.state == "play" || S.state == "drone") {
+    if (S.state == "drone") drone(false);
     S.state = "pause";
-    spdUI();
     show("pause");
-  } else if (S.state == "tweak" && S.tm) {
-    S.tm = 0;
-    toMenu();
-  } else if (/pause|tweak/.test(S.state)) {
+  } else if (S.state == "pause") {
     S.state = "play";
+    S.sub = "";
     show("hud");
     cs.init = 1;
   }
 }
-function spdUI() {
-  $("pspd").textContent = SP.sp + " km/h";
-  $("pstn").textContent = SP.sw ? "Switch" : "Regular";
-}
 function tweak() {
-  if (S.state == "tweak") return pause();
+  if (S.state == "tweak") return back();
   if (!/play|pause/.test(S.state)) return;
+  S.tb = S.state == "pause";
   S.state = "tweak";
-  tweakUI();
+  UI.showAll();
   show("tweak");
 }
 function nextCam() {
@@ -2856,43 +2857,14 @@ function nextCam() {
   cs.init = 1;
   note(CAMS[S.cam]);
 }
-function nextSky() {
-  const k = ["cycle", ...Object.keys(SKY)];
-  applySky(k[(k.indexOf(S.sky) + 1) % k.length]);
-  note(S.sky == "cycle" ? "Full day" : SKY[S.sky].n);
-}
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b || b.dataset.k) return;
   snd.init();
-  const d = b.dataset,
-    re = (q) => {
-      menuUI();
-      document.querySelector(q)?.focus();
-    };
-  if (d.p && d.p != S.place) loadPlace(d.p);
-  else if (d.r != null) {
-    setSpot(+d.r);
-    re(`[data-r="${d.r}"]`);
-  } else if (d.s) {
-    applySky(d.s);
-    re(`[data-s=${d.s}]`);
-  } else if (d.f) {
-    Object.assign(S.look, FITS[+d.f], { gear: S.look.gear });
-    store.set("rider", S.look);
-    sk.setFit(S.look);
-    custUI();
-    document.querySelector(`[data-f="${d.f}"]`)?.focus();
-  } else if (d.c) look(d.c, +(e.target.dataset.step || 1));
-  else if (d.o) {
-    TO = TO == d.o ? "" : d.o;
-    tweakUI();
-    document.querySelector(`[data-o="${d.o}"]`)?.focus();
-  } else if (d.go) page(d.go);
-  else if (d.q) {
-    store.set("q", d.q);
-    location.reload();
-  } else if (d.w) {
+  if (b.classList.contains("it")) snd.ui(1);
+  const d = b.dataset;
+  if (d.go) page(d.go);
+  else if (d.w) {
     repDo[d.w]();
     if (S.state == "replay") repUI();
   } else if (d.g) {
@@ -2901,95 +2873,31 @@ document.addEventListener("click", (e) => {
   } else
     ({
       go: start,
-      resume: pause,
-      pause,
+      back,
       tweak,
+      resume: back,
+      pause: () => (S.state == "play" ? pause() : back()),
+      spot: () => nextSpot(1),
+      quit: () => Native.quit(),
       menu() {
+        if (newQ()) return location.reload();
         toMenu();
       },
       reset() {
         spawn();
         pause();
       },
-      cam: nextCam,
-      sky: nextSky,
-      drone() {
-        if (S.state == "pause") pause();
-        if (S.state == "play") drone(true);
-      },
-      slow() {
-        SP.sp = cl(SP.sp - 4, 0, 110);
-        spdUI();
-      },
-      fast() {
-        SP.sp = cl(SP.sp + 4, 0, 110);
-        spdUI();
-      },
-      stance() {
-        SP.sw = !SP.sw;
-        spdUI();
-      },
       replay: replayOpen,
-      mark() {
-        mark(P.pos.x, P.pos.z, Math.atan2(P.vel.x, P.vel.z));
-        if (S.state == "pause") pause();
-      },
-      twreset() {
-        PN = "Realistic";
-        preset(0);
-      },
-      pprev() {
-        preset(-1);
-      },
-      pnext() {
-        preset(1);
-      },
+      deck: () => Native.toggleDeck(),
       tweakm() {
-        DM.on = false;
-        $("fade").className = "";
-        spawn();
-        P.vel.set(0, 0, 0);
+        if (S.state == "pause") return tweak();
+        demo(false);
         pose0();
         RP.copy(P.pos);
         warm();
         S.state = "tweak";
         S.tm = 1;
-        tweakUI();
         show("tweak");
-      },
-      ride() {
-        const n = world.nearLift(P.pos);
-      },
-      ov() {
-        S.ov = !S.ov;
-        store.set("ov2", S.ov);
-      },
-      mus() {
-        S.mus = snd.mus = !S.mus;
-        store.set("mus", S.mus);
-        if (!S.mus) snd.music(false);
-        b.textContent = S.mus ? "Music on" : "Music off";
-      },
-      snd() {
-        S.snd = snd.on = !snd.on;
-        store.set("snd", S.snd);
-        b.textContent = S.snd ? "Sound on" : "Sound off";
-      },
-      deck() {
-        if (Native && Native.toggleDeck) Native.toggleDeck();
-        else window.open("deck.html", "falldeck", "width=720,height=620");
-      },
-      help() {
-        $("help").hidden = !$("help").hidden;
-      },
-      full() {
-        const x = document.documentElement;
-        document.fullscreenElement
-          ? document.exitFullscreen()
-          : x
-              .requestFullscreen?.({ navigationUI: "hide" })
-              .then(() => screen.orientation?.lock?.("landscape").catch(() => {}))
-              .catch(() => {});
       },
     })[d.a]?.();
 });
@@ -2997,27 +2905,12 @@ $("lift").addEventListener("pointerdown", () => {
   input.kind = "touch";
   input.t.x = 1;
 });
-let lastF = null;
-document.addEventListener("focusin", (e) => {
-  if (e.target != lastF && /BUTTON|INPUT/.test(e.target.tagName)) {
-    lastF = e.target;
-    snd.ui(0);
-  }
-});
-document.addEventListener("click", (e) => {
-  if (e.target.closest("button:not([data-k])")) snd.ui(1);
-});
 if (Native) setTimeout(() => snd.init(), 300);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && S.state == "play") pause();
 });
-if (matchMedia("(display-mode: standalone)").matches || navigator.standalone || Native) $("inst").hidden = true;
-if (!document.documentElement.requestFullscreen || Native) $("fullb").hidden = true;
-$("sndb").textContent = S.snd ? "Sound on" : "Sound off";
-$("musb").textContent = S.mus ? "Music on" : "Music off";
 // ---------- loop ----------
-let spT = 0,
-  tsc = 1,
+let tsc = 1,
   lch = 0,
   lnr = null,
   acc = 0,
@@ -3141,10 +3034,6 @@ function tick(dt, t) {
   inp = input.read();
   if (window.__inp) inp = { ...inp, ...Z, ...window.__inp, e: { ...inp.e, ...window.__inp.e } };
   const e = inp.e;
-  if (e.f1) {
-    S.ov = !S.ov;
-    store.set("ov2", S.ov);
-  }
   if (e.f4) tweak();
   if (S.state == "play") {
     if (e.start) pause();
@@ -3154,12 +3043,6 @@ function tick(dt, t) {
       lch = 0.25;
       lnr = P.st == "ground" && P.vel.length() < 9 ? world.nearLift(P.pos) : null;
       $("lift").hidden = !lnr;
-      $("lift").textContent =
-        input.kind == "key"
-          ? "Press 2 to ride the lift"
-          : input.kind == "touch"
-            ? "Tap here to ride the lift"
-            : "Press X to ride the lift";
     }
     if (input.t.x) {
       e.x = 1;
@@ -3172,15 +3055,14 @@ function tick(dt, t) {
       $("lift").hidden = true;
       lnr = null;
       G.butT = 0;
-      note(P.lift.tb ? "On the T-bar" : "On the chairlift", "Pop to get off");
+      note("Pop to get off");
     }
     if (e.left || e.right) {
       SP.sp = cl(SP.sp + (e.right ? 2 : -2), 0, 110);
-      spT = 3;
+      note("Start speed", SP.sp + " km/h");
     }
     if (e.down) {
       SP.sw = !SP.sw;
-      spT = 3;
       note(SP.sw ? "Switch" : "Regular");
     }
     // hold to respawn at the session marker
@@ -3233,10 +3115,9 @@ function tick(dt, t) {
       tr: $("trick").className ? $("trick").textContent : "",
     });
     if ((auT ^= 1)) snd.upd(sp, P.st == "ground", P.slip * 0.12 + (P.stop || 0) * 0.8, P.st == "rail");
-    snd.flow = 0.35 + cl(sp / 30) * 0.5;
     if ((hud -= dt) < 0) {
       hud = 0.05;
-      hudUpd(sp);
+      hudUpd();
     }
   } else if (S.state == "replay") replayTick(dt, t);
   else if (S.state == "drone") {
@@ -3245,16 +3126,15 @@ function tick(dt, t) {
     animate(dt, t);
     if ((hud -= dt) < 0) {
       hud = 0.1;
-      hudUpd(0);
+      hudUpd();
     }
   } else {
     if (S.state != "load" && S.state != "boot") {
-      if (/pause|tweak/.test(S.state) && (e.start || e.b)) pause();
-      else if (S.state == "menu" && e.b && S.page != "main") page("main");
-      else nav(e);
+      if (e.b || (e.start && !(S.state == "menu" && S.page == "main"))) back();
+      else UI.nav(dt, inp, input.kind);
     }
     snd.upd(0, 0, 0, 0);
-    if (S.state == "menu") {
+    if (S.state == "menu" || S.tm) {
       if (DM.on) demoTick(dt, t);
       else {
         P.wy = 0;
@@ -3262,11 +3142,13 @@ function tick(dt, t) {
         menuCam(t, dt);
         spray.update(dt);
       }
-      if (snd.c && !snd.play && S.mus) snd.music(true);
-      snd.flow = 0.12;
     }
   }
-  if (S.state != "menu" && cam.view) cam.clearViewOffset();
+  if (kindN != (kindN = input.kind == "key" && PADDED() ? "pad" : input.kind)) {
+    document.body.dataset.in = kindN;
+    if (PADDED()) document.body.dataset.pad = 1;
+  }
+  if (S.state != "menu" && !S.tm && cam.view) cam.clearViewOffset();
   if (world.H) {
     lights();
     const foc = S.state == "menu" ? RP : S.state == "drone" ? DR.t || P.pos : RP;
@@ -3294,6 +3176,7 @@ function tick(dt, t) {
 }
 // handhelds with built-in controls never show touch buttons
 let pdT = 0,
+  kindN = "",
   pdV = false;
 function PADDED() {
   const n = performance.now();
@@ -3306,50 +3189,16 @@ function PADDED() {
   }
   return pdV;
 }
-function hudUpd(sp) {
-  $("sp").className = G.time < 5 || S.state == "drone" || (spT -= 0.05) > 0 ? "" : "dim";
-  $("kmh").textContent = Math.round(sp * 3.6);
-  $("sn").textContent = SP.n;
-  $("sst").textContent = SP.sw ? "Switch" : "Regular";
-  $("ssp").textContent = SP.sp + " km/h";
-  const I = inp,
-    ov = $("ov");
-  ov.hidden = !S.ov;
-  if (S.ov) {
-    $("ol").style.transform = `translate(${I.lx * 13}px,${-I.ly * 13}px)`;
-    $("or").style.transform = `translate(${I.rx * 13}px,${-I.ry * 13}px)`;
-    $("olt").className = I.lt > 0.1 || I.tl || I.hold ? "on" : "";
-    $("ort").className = I.rt > 0.1 || I.tr || I.hold ? "on" : "";
-    $("olg").className = I.lb ? "on" : "";
-    $("org").className = I.rb ? "on" : "";
-  }
-  $("touch").hidden = !((input.kind == "touch" && !PADDED()) || (mob && input.kind == "key" && !PADDED()));
-  $("dbt").hidden = (input.kind != "touch" || PADDED()) && !(mob && input.kind == "key" && !PADDED());
-  link.send({
-    t: "s",
-    x: P.pos.x,
-    z: P.pos.z,
-    y: Math.atan2(P.vel.x, P.vel.z),
-    al: P.pos.y,
-    sp: sp * 3.6,
-    st: P.st,
-    tm: G.time,
-    mx: G.maxv * 3.6,
-    mk: [SP.x, SP.z],
-    sw: SP.sw,
-    ss: SP.sp,
-    ti: +(P.tilt || 0).toFixed(2),
-    bf: +(P.bf || 0).toFixed(2),
-    bx: +(P.bx || 0).toFixed(2),
-    n: +((P.st == "air" ? 0 : P.N || 0) / 9.8).toFixed(1),
-    im: +(P.imb || 0).toFixed(2),
-    air: P.st == "air" ? +G.air.toFixed(1) : 0,
-    ht: P.st == "air" ? +(P.pos.y - world.height(P.pos.x, P.pos.z)).toFixed(1) : 0,
-    rot: P.st == "air" ? Math.round(Math.abs(G.nf && Math.abs(G.spin) > 1.4 ? G.tot : G.spin) * 57.3) : 0,
-    lo: +(P.low || 0).toFixed(2),
-    gr: Math.round(Math.atan(Math.hypot(...world.grad(P.pos.x, P.pos.z, 6))) * 57.3),
-  });
+function hudUpd() {
+  const pad = PADDED(),
+    fin = !pad && (input.kind == "touch" || (mob && input.kind == "key")),
+    B = document.body.dataset;
+  $("touch").hidden = !fin;
+  if (fin) B.touch = 1;
+  else delete B.touch;
+  if ((hudN ^= 1)) link.send({ t: "s", x: P.pos.x, z: P.pos.z, y: Math.atan2(P.vel.x, P.vel.z), d: P.st == "crash", mk: [SP.x, SP.z] });
 }
+let hudN = 0;
 window.__g = {
   animate,
   ttl: () => ttl,
@@ -3367,8 +3216,8 @@ window.__g = {
   rag,
   crash,
   getUp,
-  look,
   page,
+  back,
   TW,
   P,
   G,
@@ -3399,7 +3248,7 @@ window.__g = {
 };
 if ("serviceWorker" in navigator && location.protocol == "https:" && !Native)
   navigator.serviceWorker.register("sw.js").catch(() => {});
-Promise.all([loadTex(), loadRider(), document.fonts?.load?.("850 40px Fam")])
+Promise.all([loadTex(), loadRider()])
   .catch((e) => console.error(e))
   .then(() => {
     sk = new Skier(S.look);
