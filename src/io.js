@@ -1,9 +1,20 @@
 // Input: gamepad, native Android pad, keyboard, touch. Link: second screen. Audio: synthesized.
 export const Native = window.FallNative;
-const dz = (v) => {
-  const a = Math.abs(v);
-  return a < 0.16 ? 0 : (Math.sign(v) * (a - 0.16)) / 0.84;
-};
+// Small hall-effect sticks: they rest within about 2% of centre, but the throw is short, so the middle has to be fine.
+// Round dead zone of 7%, full output at 95% (worn or square gates never reach 100%), and a gentle curve that gives
+// 0.8 of the slope at the centre and 1.2 at the edge.
+export function stick(x, y) {
+  const m = Math.hypot(x, y);
+  if (m < 0.07) return [0, 0];
+  const r = Math.min(1, (m - 0.07) / 0.88),
+    k = (r * (0.8 + 0.2 * r)) / m,
+    o = [x * k, y * k];
+  // a push to the side is never perfectly level: ignore the other axis up to 10% of this one
+  const c = (a, b) => Math.sign(a) * Math.max(0, Math.abs(a) - 0.1 * Math.abs(b)) * (1 + 0.1 * Math.abs(b));
+  return [c(o[0], o[1]), c(o[1], o[0])];
+}
+// Triggers: 4% slack at the top, full at 94%, straight in between, so depth in the hand is depth of the crouch
+export const trig = (v) => Math.min(1, Math.max(0, (v - 0.04) / 0.9));
 export class Input {
   constructor() {
     this.k = {};
@@ -107,10 +118,8 @@ export class Input {
       const a = g.axes,
         b = (i) => (g.buttons[i]?.pressed ? 1 : 0),
         v = (i) => g.buttons[i]?.value || 0,
-        lx = dz(a[0] || 0),
-        ly = -dz(a[1] || 0),
-        rx = dz(a[2] || 0),
-        ry = -dz(a[3] || 0);
+        [lx, ly] = stick(a[0] || 0, -(a[1] || 0)),
+        [rx, ry] = stick(a[2] || 0, -(a[3] || 0));
       if (Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) > 0.1 || g.buttons.some((q) => q.pressed)) this.kind = "pad";
       if (lx || ly) {
         o.lx = lx;
@@ -120,8 +129,8 @@ export class Input {
         o.rx = rx;
         o.ry = ry;
       }
-      o.lt = Math.max(o.lt, v(6));
-      o.rt = Math.max(o.rt, v(7));
+      o.lt = Math.max(o.lt, trig(v(6)));
+      o.rt = Math.max(o.rt, trig(v(7)));
       o.lb |= b(4);
       o.rb |= b(5);
       o.a |= b(0);
