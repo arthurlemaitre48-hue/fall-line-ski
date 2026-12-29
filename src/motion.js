@@ -182,8 +182,8 @@ export function Motion(X) {
       s2 = nz(t * 0.3, 2),
       buzz = Math.sin(t * 71) * cl(((P.slip || 0) - 1.5) * 0.004, 0, 0.018) + Math.sin(t * 53) * cl(spd / 30) * 0.004;
     // legs: soft at rest, deeper on the edge and under load, deepest on the trigger
-    const depth = 0.2 + a * 0.42 + cl(n - 1.15, 0, 1.4) * 0.2 * a + stp * 0.2 + cl(spd / 30) * 0.08 + s1 * 0.05;
-    o.c = Math.max(depth, lo ? P.crouch * 0.9 : 0) + cross * 0.1;
+    const depth = 0.17 + a * 0.46 + cl(n - 1.15, 0, 1.4) * 0.2 * a + stp * 0.2 + cl(spd / 30) * 0.08 + s1 * 0.05;
+    o.c = Math.max(depth, lo ? P.crouch * 0.9 : 0) + cross * 0.3;
     // the chest looks down the hill while the skis swing under it. It turns late and slowly
     const g = X.world.grad(P.pos.x, P.pos.z, 7),
       fall = Math.hypot(g[0], g[1]) > 0.04 ? Math.atan2(-g[0], -g[1]) : vy,
@@ -196,10 +196,10 @@ export function Motion(X) {
     o.hw = (back ? 0.1 * M.sw : lag * 0.12) - w * 0.14;
     // he tips in from the snow up; the ribs stay stacked over the outside ski
     // hips go over the skis first and the chest comes along after
-    o.lx = tr * 1.15 + s2 * 0.1 + cross * to * 0.42;
+    o.lx = tr * 1.15 + s2 * 0.1 + cross * to * 0.75;
     o.hl = -tr * 0.1 - cross * to * 0.08;
-    o.hx = -tr * 0.17 - cross * to * 0.075;
-    o.fw = fold(o.c) * (1 - lo * 0.24) + 0.06 + a * 0.1 + stp * 0.1 + cl(spd / 30) * 0.1 + cross * 0.08;
+    o.hx = -tr * 0.17 - cross * to * 0.15;
+    o.fw = fold(o.c) * (0.84 - lo * 0.1) + 0.02 + a * 0.1 + stp * 0.1 + cl(spd / 30) * 0.1;
     o.hz = -0.02 - 0.05 * o.c + lo * 0.05 + cross * 0.05;
     o.hp = -0.06 + lo * 0.08;
     // knees go first, on the stick and not on the lean
@@ -224,9 +224,9 @@ export function Motion(X) {
         // the hand that will be inside comes forward to touch the snow and start the turn
         tap = to == -s ? cross : 0;
       return [
-        0.37 + inn * 0.12 + out * 0.06 + ld * 0.08 - cr * 0.34 + lo * (e ? 0.02 : -0.03) + load * 0.1,
-        -0.3 + (e ? -0.02 : 0.04) + inn * 0.06 + out * 0.12 + lo * (e ? -0.06 : 0.04) - load * 0.1 + ld * 0.12 + cr * 0.12 + tap * 0.08 + nz(t * 0.4, 7 + e) * 0.1,
-        0.25 + (e ? -0.05 : 0.05) - inn * 0.14 + out * 0.08 + lo * (e ? 0.08 : 0.2) - load * (e ? 0.52 : 0.4) - ld * 0.42 + cr * 0.02 + tap * 0.18 + nz(t * 0.33, 9 + e) * 0.12,
+        0.42 + inn * 0.1 + out * 0.08 + ld * 0.06 - cr * 0.34 + lo * (e ? 0.02 : -0.03) + load * 0.1,
+        -0.23 + (e ? -0.03 : 0.04) + inn * 0.02 + out * 0.17 + lo * (e ? -0.06 : 0.04) - load * 0.1 + ld * 0.12 + cr * 0.12 + tap * 0.08 + nz(t * 0.4, 7 + e) * 0.1,
+        0.29 + (e ? -0.06 : 0.05) - inn * 0.24 + out * 0.08 + lo * (e ? 0.08 : 0.2) - load * (e ? 0.52 : 0.4) - ld * 0.42 + cr * 0.02 + tap * 0.18 + nz(t * 0.33, 9 + e) * 0.12,
       ];
     };
     arms(o, arm(1), arm(-1));
@@ -439,15 +439,15 @@ export function Motion(X) {
       flip = cl(Math.abs(x) / 3) * (1 - sa * 0.5),
       dr = [Math.sin(t * 3.3 + 1.2), Math.sin(t * 4.1)];
     // long at the lip, then the knees come up, then the legs reach for the snow
-    o.c = mix(mix(0.12 + (0.46 * top + sa * 0.14 + dr[0] * 0.04) * small + 0.55 * tk + flip * 0.2, -0.06, ext), 0.05, open);
-    o.fw = mix(mix(0.1 + 0.42 * top * small + tk * 0.5 + cl(x * 0.05, -0.12, 0.35) * (1 - tk), 0.02, ext), 0.36, open) + inp.ry * 0.2;
-    o.hz = mix(-0.03, 0.05, ext) - 0.02 * open;
+    o.c = mix(mix(0.1 + (0.3 * top + sa * 0.16 + dr[0] * 0.05) * small + 0.55 * tk + flip * 0.2, -0.06, ext), 0.05, open);
+    o.fw = mix(mix(0.06 + 0.3 * top * small + tk * 0.55 + cl(x * 0.05, -0.12, 0.35) * (1 - tk), 0.02, ext), 0.36, open) + inp.ry * 0.2;
+    o.hz = mix(-0.03 + 0.07 * top * (1 - tk), 0.05, ext) - 0.03 * open;
     o.hp = mix(-0.1, 0.06, ext) - 0.12 * tk;
     if (x < -1.5 && ta < 0.4) o.fw -= 0.3 * (1 - ta / 0.4); // backflip: chest and head go back first
     // head, then shoulders, then hips, and the skis last
-    o.tw = sy * 0.55 * (1 - open * 0.8) - (P.wind || 0) * 0.25 - P.sh * 0.6 + (1 - sa) * small * (1 - open) * 0.22;
+    o.tw = sy * 0.55 * (1 - open * 0.8) - (P.wind || 0) * 0.25 - P.sh * 0.6 + (1 - sa) * small * (1 - open) * (0.38 * Math.cos(ph * 4.4 - 0.6));
     o.hw = sy * 0.02 + P.sh * 0.1;
-    o.lx = sy * 0.34 + dr[1] * 0.06 + (P.wz || 0) * 0.06 - (1 - sa) * small * (1 - open) * 0.25;
+    o.lx = sy * 0.34 + dr[1] * 0.06 + (P.wz || 0) * 0.06 - (1 - sa) * small * (1 - open) * 0.42 * Math.sin(ph * 4.4 + 0.2);
     o.hl = sy * 0.12;
     // spot the landing as soon as the neck allows it
     {
@@ -459,10 +459,11 @@ export function Motion(X) {
       o.hR = -o.lx * 0.1;
     }
     const ys = P.sh * 0.95 - sy * 0.3 * (1 - open),
-      sc = (0.05 + sa * 0.04) * small * (1 - open),
-      pt = inp.ly * 0.26 + o.c * 0.26 * (1 - open) - 0.05 * open;
-    o.sl = [0.09 + open * 0.03, 0.26 * P.tk[0] * (1 - P.tk[1]), sc - 0.12 * o.c * (1 - open), pt - sc * 0.6, ys + 0.05, sy * 0.06];
-    o.sr = [-0.09 - open * 0.03, 0.26 * P.tk[1] * (1 - P.tk[0]), -sc - 0.12 * o.c * (1 - open), pt + sc * 0.8, ys - 0.03, sy * 0.06];
+      sc = (0.05 + sa * 0.04 + dr[1] * 0.03) * small * (1 - open),
+      tr = top * small * (1 - open) * (1 - tk), // how far the feet trail behind him
+      pt = inp.ly * 0.26 + (0.12 + 0.4 * tr) * (1 - open) - 0.1 * open;
+    o.sl = [0.09 + open * 0.03, 0.26 * P.tk[0] * (1 - P.tk[1]), sc - 0.26 * tr + 0.06 * open, pt - sc * 0.6, ys + 0.05, sy * 0.06];
+    o.sr = [-0.09 - open * 0.03, 0.26 * P.tk[1] * (1 - P.tk[0]), -sc - 0.3 * tr + 0.02 * open, pt + sc * 0.8, ys - 0.03, sy * 0.06];
     o.kl = -0.04;
     o.kr = 0.04;
     // arms: thrown up off the lip, then one high and one low, wide enough to steer with
@@ -686,7 +687,7 @@ export function Motion(X) {
     M.dv += hit * 0.9;
     {
       const a = Math.abs(P.tilt || 0);
-      if (st == "ground" && was == "ground") M.dv += cl(a - (M.at0 ?? a), -0.2, 0.2) * 2.1;
+      if (st == "ground" && was == "ground") M.dv += cl(a - (M.at0 ?? a), -0.2, 0.2) * 1.4;
       M.at0 = a;
     }
     {
