@@ -467,7 +467,12 @@ export class Skier {
     };
   }
   // legs track tightly; arms, shoulders and head follow on springs, so they lag and swing
+  // a pose marked raw is already in motion (src/motion.js) and is shown as it is
   set(t, k, dt = 1 / 60) {
+    if (t.raw) {
+      this.pose = t;
+      return this.apply(t);
+    }
     const f = this.pose || (this.pose = JSON.parse(JSON.stringify(t))),
       v = this.pv || (this.pv = {}),
       n = Math.max(1, Math.ceil(dt * 120)),
@@ -735,7 +740,9 @@ export class Skier {
     for (const b of this.boots) b.updateMatrix();
     const H = V(p.hx + p.lx * 0.1, 0.93 - p.c * 0.46 + p.hy, -0.03 - p.c * 0.2 + p.hz).applyQuaternion(by),
       tq = new T.Quaternion().setFromEuler(e.set(p.fw * (bd ? 0.72 : 1), p.tw, p.lx * -0.5, "YXZ")).premultiply(by),
-      hq = new T.Quaternion().setFromEuler(e.set(p.fw * 0.55 * (bd ? 0.72 : 1), p.tw * 0.35, p.lx * -0.2, "YXZ")).premultiply(by);
+      hq = new T.Quaternion()
+        .setFromEuler(e.set(p.fw * 0.55 * (bd ? 0.72 : 1) + (p.hp || 0), p.tw * 0.35 + (p.hw || 0), p.lx * -0.2 + (p.hl || 0), "YXZ"))
+        .premultiply(by);
     const up = V(0, 1, 0),
       fz = V(0, 0, 1);
     this.bone(0, H, up.clone().applyQuaternion(hq), fz.clone().applyQuaternion(hq));
@@ -743,21 +750,23 @@ export class Skier {
     this.bone(1, C, up.clone().applyQuaternion(tq), fz.clone().applyQuaternion(tq));
     const N = C.clone().add(V(0, 0.38, 0).applyQuaternion(tq));
     q.setFromEuler(
-      e.set(p.fw * 0.32 - 0.08 + (p.hpitch || 0), p.tw * 0.5 + p.head + (bd ? 0.95 : 0), p.lx * -0.2, "YXZ"),
+      e.set(p.fw * 0.32 - 0.08 + (p.hpitch || 0), p.tw * 0.5 + p.head + (bd ? 0.95 : 0), p.lx * -0.2 + (p.hroll || 0), "YXZ"),
     ).premultiply(by);
     this.head.position.copy(N).add(V(0, 0.012, 0.012).applyQuaternion(tq));
     this.head.quaternion.copy(q);
     this.bone(2, N, up.clone().applyQuaternion(q), fz.clone().applyQuaternion(q));
     for (let i = 0; i < 2; i++) {
       const s = i ? -1 : 1,
-        o = 3 + i * 5;
-      const sh = C.clone().add(V(SX * s, 0.3, 0).applyQuaternion(tq)),
+        o = 3 + i * 5,
+        cv = (i ? p.cr : p.cl) || [0, 0, 0],
+        ev = (i ? p.er : p.el) || [0, 0, 0];
+      const sh = C.clone().add(V(SX * s + cv[0], 0.3 + cv[1], cv[2]).applyQuaternion(tq)),
         [el, ha] = this.ik(
           sh,
           bd && !p.abs ? V(...(i ? p.R : p.L)).applyQuaternion(by) : V(...(i ? p.R : p.L)),
           0.29,
           0.262,
-          V(0.75 * s, -0.6, -0.55).applyQuaternion(tq),
+          V(0.75 * s + ev[0], -0.6 + ev[1], -0.55 + ev[2]).applyQuaternion(tq),
         );
       const hi = V(0, -0.4, 1).applyQuaternion(tq);
       this.bone(o, sh, el.clone().sub(sh), hi);
@@ -767,7 +776,7 @@ export class Skier {
       this.hv[i].copy(ha);
       const hj = H.clone().add(V(HX * s, 0, 0).applyQuaternion(hq)),
         an = V(0, 0.17, -0.05).applyMatrix4(this.boots[i].matrix),
-        kp = V(0.18 * s, 0.15, 1)
+        kp = V(0.18 * s + ((i ? p.kr : p.kl) || 0), 0.15, 1)
           .applyQuaternion(hq)
           .add(V(0, 0, 0.6).applyQuaternion(this.boots[i].quaternion));
       const [kn, ft] = this.ik(hj, an, 0.401, 0.36, kp);
