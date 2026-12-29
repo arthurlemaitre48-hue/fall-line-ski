@@ -1,64 +1,106 @@
 // Original park layouts. z runs downhill, x runs across (negative = rider's right when facing down).
-const J = (x, z, R, h, T, Ld, w) => ({ k: "jump", x, z, R, h, T, Ld, w }),
+// a shaped jump: lip at x,z, heading a, everything else in metres, degrees and metres per second
+const K = (x, z, a, o) => ({ k: "jump", x, z, a, R: +((o.v * o.v) / 10).toFixed(1), h: 0, ...o });
+const J = (x, z, R, h, T, Ld, w) => {
+    const th = Math.min(24, Math.max(13, Math.atan((1.9 * h) / R) * 43)),
+      t = Math.tan(th / 57.3),
+      f = T * 1.1,
+      v = Math.sqrt((9.81 * f * f) / (2 * Math.cos(th / 57.3) ** 2 * (f * t + 0.6 + T * 0.06)));
+    return K(x, z, 0, { v: +v.toFixed(1), th: +th.toFixed(1), T, ld: 27 + T * 0.2, Ld, w: w + 1, H: h * 0.8 });
+  },
   r = (t, x, z, L, o = {}) => ({ t, x, z, L, ...o });
 const line = (x, z, n, gap, f) => Array.from({ length: n }, (_, i) => f(x, z + i * gap, i));
 export const PARKS = {
+  // One run, three lines. Each jump is data: v = design speed at the lip (m/s, no pop, clears the knuckle by about a
+  // tenth), th = lip angle, R = radius of the transition, T = table, ld = landing slope (degrees), Ld = landing length,
+  // w = width at the lip, H = height of the knoll the jump is dug into, a = heading. Change v and the rest can follow:
+  // T = flight at v, R = v*v/10, Ld = about 1.6 T.
   cloudline: {
     n: "Cloudline Park",
-    d: "Three jump lines, rail garden, superpipe",
+    d: "Three lines, one creek, one pipe",
     time: "cycle",
+    // buttresses in the heightfield (tools/park.py CRG): x, z, half width, half length, height, side that faces the run
+    crags: [
+      [-116, 48, 24, 34, 17, 1], [104, 66, 26, 30, 19, -1], [-148, -168, 18, 40, 12, 1], [-122, -14, 14, 24, 9, 1], [92, 152, 18, 36, 11, -1],
+      [-112, 208, 20, 34, 12, 1], [168, -250, 16, 60, 9, -1], [-168, -330, 18, 60, 9, 1], [116, 300, 22, 40, 12, -1], [-118, 340, 18, 30, 8, 1],
+    ],
+    // single boulders on the wooded knolls: scan, x, z, yaw, scale, buried
+    rocks: [
+      [3, -45, -322, 1.2, 1.1, 0.4], [2, -41, -290, 3.3, 1.5, 0.35], [3, 17, -306, 0.4, 1.3, 0.35], [2, -44, -160, 5.1, 1.7, 0.35], [3, -38, -138, 2.2, 1, 0.4],
+      [3, 25, -104, 4, 1.4, 0.35], [2, -34, 156, 1, 1.9, 0.35], [3, -31, 128, 2.8, 1.2, 0.4], [2, 75, -58, 2, 1.6, 0.4], [3, -76, 288, 0.7, 1.7, 0.3], [2, 24, 270, 3.9, 1.3, 0.35],
+    ],
     sc: [
-      ...line(-112, -385, 8, 100, (x, z) => J(x, z, 7, 1.5, 8, 19, 7)),
-      ...line(-70, -370, 6, 128, (x, z) => J(x, z, 10, 2.5, 13, 25, 8)),
-      ...line(-18, -330, 4, 198, (x, z) => J(x, z, 16, 4.6, 24, 40, 11)),
+      // big line
+      K(-18, -330, 0, { v: 16.8, th: 22, T: 22, ld: 35, Ld: 36, w: 11, H: 5 }),
+      K(5, -190, 0.09, { v: 15.4, th: 19, T: 17, ld: 33.5, Ld: 30, w: 10, H: 3.8 }),
+      K(-14, -36, -0.09, { v: 16.4, th: 21, T: 20.5, ld: 35, Ld: 34, w: 11, H: 4.8 }),
+      K(12, 205, 0, { v: 17.4, th: 23, T: 24, ld: 36, Ld: 40, w: 12, H: 5.6 }),
+      // medium line
+      K(-70, -370, 0, { v: 13.2, th: 17, T: 12, ld: 31, Ld: 22, w: 8, H: 1.8 }),
+      K(-77, -286, -0.04, { v: 13.4, th: 18, T: 12.5, ld: 32, Ld: 22, w: 8, H: 1.6 }),
+      K(-62, -203, 0.11, { v: 13.8, th: 17, T: 13.5, ld: 32, Ld: 24, w: 9, H: 2 }),
+      K(-70, -28, 0.02, { v: 14.2, th: 18, T: 14, ld: 32, Ld: 25, w: 9, H: 2.2 }),
+      K(-56, 180, 0.03, { v: 14.6, th: 19, T: 14.5, ld: 32.5, Ld: 26, w: 9, H: 2.4 }),
+      // small line, then the creek does the work
+      K(-112, -385, 0, { v: 10.6, th: 14, T: 7, ld: 28, Ld: 14, w: 7, H: 0.9 }),
+      K(-111, -276, 0.02, { v: 10, th: 15, T: 5.5, ld: 28, Ld: 12, w: 5.5, H: 0.5 }),
+      K(-93, -146, -0.05, { v: 10.6, th: 16, T: 6, ld: 29, Ld: 13, w: 5.5, H: 0.5 }),
+      // steps the jib line rides down: th 3 is a rolled edge, not a kicker
+      K(50, -330, 0.02, { v: 9, th: 3, R: 40, T: 13, ld: 22, Ld: 18, w: 24, H: 0.8, step: 1 }),
+      K(45, -128, 0.06, { v: 9, th: 3, R: 40, T: 14, ld: 23, Ld: 18, w: 20, H: 0.8, step: 1 }),
+      K(40, 84, 0.04, { v: 9, th: 3, R: 40, T: 13, ld: 24, Ld: 18, w: 18, H: 1, step: 1 }),
+      // side hits
+      K(-41, -112, -0.42, { v: 9.5, th: 19, T: 4.5, ld: 32, Ld: 13, w: 5, H: 1.6 }),
+      K(27, -52, 0.36, { v: 9.5, th: 20, T: 4.5, ld: 32, Ld: 13, w: 5, H: 1.6 }),
+      K(-33, 108, 0.3, { v: 9.5, th: 19, T: 4.5, ld: 32, Ld: 13, w: 5, H: 1.5 }),
       { k: "pipe", x: 112, z0: -330, z1: -60 },
-      { k: "dome", x: 112, z: 30, r: 13, h: 2.6 },
-      { k: "roller", x: 112, z: 90, w: 16, h: 1.5, len: 16 },
-      { k: "roller", x: 112, z: 120, w: 16, h: 1.7, len: 16 },
-      { k: "cone", x: 46, z: 94, r: 7, h: 2.2 },
-      { k: "cone", x: 58, z: -121, r: 5.5, h: 1.6 },
-      ...line(84, -20, 2, 110, (x, z) => ({ k: "cone", x, z, r: 8, h: 3.4 })),
-      { k: "dome", x: -40, z: 420, r: 18, h: 3.6 },
-      { k: "dome", x: 30, z: 440, r: 14, h: 2.8 },
+      // rollers out of the pipe and into the notch
+      { k: "roller", x: 105, z: -22, w: 13, h: 1.3, len: 15, a: -0.35 },
+      { k: "roller", x: 98, z: -3, w: 13, h: 1.4, len: 15, a: -0.42 },
+      { k: "roller", x: 89, z: 16, w: 12, h: 1.5, len: 16, a: -0.45 },
+      // berms: skier's left after the second big jump, right side of the notch, and into the bowl
+      { k: "bank", h: 3.2, w: 11, p: [[28, -152], [34, -132], [35, -112], [30, -94], [21, -80]] },
+      { k: "bank", h: 3, w: 10, p: [[-84, 8], [-82, 26], [-76, 44], [-66, 60], [-54, 72]] },
+      { k: "bank", h: 3.4, w: 12, p: [[64, 232], [66, 256], [62, 280], [53, 302], [40, 320]] },
+      { k: "bank", h: 3, w: 11, p: [[-80, 236], [-80, 262], [-73, 288], [-60, 310]] },
+      // finish bowl
+      { k: "dome", x: -36, z: 352, r: 17, h: 3.2 },
+      { k: "cone", x: 32, z: 372, r: 11, h: 3 },
+      { k: "dome", x: 0, z: 418, r: 20, h: 2.6 },
     ],
     rails: [
-      r("box", 34, -400, 9),
-      r("box", 58, -400, 12),
-      r("rail", 34, -350, 11),
-      r("flatdown", 58, -350, 13),
-      r("kink", 34, -298, 15),
-      r("rainbow", 58, -298, 11, { A: 1.5 }),
-      r("s", 34, -242, 14),
-      r("up", 58, -242, 12),
-      r("kink", 34, -186, 18),
-      r("box", 58, -186, 10, { h: 0.7 }),
-      r("rail", 34, -128, 20),
-      r("rainbow", 58, -128, 14, { A: 2.1 }),
-      r("flatdown", 34, -64, 17),
-      r("ledge", 58, -64, 14),
-      r("kink", 34, 8, 22),
-      r("s", 58, 8, 18),
-      r("rainbow", 46, 85, 18, { A: 2.7 }),
-      r("rail", 34, 150, 24),
-      r("kink", 58, 150, 20),
-      r("ledge", 112, 180, 16),
-      r("rail", 100, 240, 14),
-      r("rainbow", 124, 240, 12, { A: 1.6 }),
-      r("box", 5, 330, 16),
-      r("kink", 46, 240, 18),
-      r("rainbow", 46, 320, 14, { A: 1.8 }),
-      ...line(12, -392, 9, 82, (x, z, i) =>
-        r(["rail", "flatdown", "rainbow", "box", "kink", "up", "rail", "s", "rainbow"][i], x, z, 12 + (i % 3) * 3, {
-          A: 1.3 + (i % 3) * 0.4,
-        }),
-      ),
-      ...line(82, 150, 3, 80, (x, z, i) => r(["s", "flatdown", "rainbow"][i], x, z, 14, { A: 2 })),
+      r("box", 38, -404, 9, { a: 0.03 }),
+      r("rail", 55, -396, 11, { a: 0.05 }),
+      // first step: two ways down the face, one across the deck
+      r("flatdown", 43, -326, 17, { a: 0.02, fit: [0, 9.4, 17] }),
+      r("kink", 56, -324, 18, { a: 0, fit: [0, 7.4, 13, 18] }),
+      r("rainbow", 45, -262, 13, { A: 1.9, a: -0.1 }),
+      r("rail", 33, -212, 22, { a: 0.05 }),
+      r("box", 60, -196, 10, { a: -0.06 }),
+      r("flatdown", 40, -125, 17, { a: 0.06, fit: [0, 11, 17] }),
+      r("ledge", 53, -124, 12, { a: 0.06 }),
+      r("s", 54, -70, 16, { a: -0.04 }),
+      r("up", 39, -34, 13, { a: 0.03 }),
+      r("kink", 47, 12, 21, { a: -0.05 }),
+      r("flatdown", 36, 88, 17, { a: 0.04, fit: [0, 9, 17] }),
+      r("rainbow", 49, 86, 12, { A: 1.4, a: 0.1 }),
+      r("rail", 44, 156, 20, { a: 0 }),
+      r("box", 58, 172, 11, { a: 0.05 }),
+      // one down rail beside a table on the medium line, one on the way to the notch
+      r("flatdown", -90, -199, 18, { a: 0.1, fit: [0, 7, 18] }),
+      r("rail", -52, 62, 15, { a: 0.1 }),
+      // plaza
+      r("rainbow", 14, 318, 16, { A: 2.3, a: -0.08 }),
+      r("kink", -14, 322, 18, { a: 0.06 }),
+      r("box", -58, 352, 12, { a: 0.22 }),
+      r("rail", 8, 366, 18, { a: -0.03 }),
+      r("ledge", 52, 346, 12, { a: -0.2 }),
     ],
     spots: [
       ["Medium line", -70, -425, 46],
       ["Small line", -112, -425, 36],
-      ["XL line", -18, -425, 74],
-      ["Rail garden", 46, -440, 34],
+      ["Big line", -18, -425, 56],
+      ["Rail line", 46, -440, 30],
       ["Superpipe", 112, -372, 42],
     ],
     lifts: [
@@ -77,34 +119,26 @@ export const PARKS = {
         ],
       ],
     ],
+    // masts stand in pairs where people hit something at night, never on a grid
     lamps: [
-      [14, -380],
-      [14, -300],
-      [74, -340],
-      [74, -180],
-      [14, -160],
-      [14, -60],
-      [74, -60],
-      [74, 60],
-      [14, 90],
-      [14, 190],
-      [74, 200],
-      [74, 300],
-      [-92, -330],
-      [-92, -200],
-      [-92, -80],
-      [-92, 40],
-      [-92, 160],
-      [-92, 260],
-      [96, -280],
-      [96, -200],
-      [96, -110],
+      [-36, -398], [-92, -398], [10, -352], [-46, -350], [-92, -322], [28, -350], [70, -346],
+      [96, -300], [96, -212], [96, -124], [-30, -222], [26, -200], [-88, -214], [22, -168],
+      [66, -140], [-52, -128], [64, -72], [-34, -44], [12, -22], [-88, -44], [32, -4],
+      [62, 14], [-36, 34], [24, 72], [58, 98], [-66, 72], [-10, 118], [30, 158],
+      [-30, 190], [32, 226], [-76, 172], [62, 196], [-34, 250], [40, 294], [-50, 312], [30, 346], [-22, 386], [54, 392],
+    ],
+    // crash netting only where a mistake would cost you
+    nets: [
+      [[-29, -330], [-30, -312], [-31, -300]],
+      [[-140, -300], [-142, -270], [-139, -240], [-134, -214], [-128, -190]],
+      [[-104, -10], [-97, 10], [-92, 28], [-88, 48], [-86, 66]],
+      [[93, 30], [84, 46], [80, 64], [78, 84]],
+      [[25, 200], [26, 220], [26, 238]],
     ],
     b: [
-      [-148, -452, 14, 10, 0.2, 5],
-      [140, 452, 20, 12, -0.2, 6],
-      [-128, 455, 13, 10, 0.3, 5],
-      [96, 470, 12, 9, 0.1, 5],
+      [-140, -462, 9, 6.5, 0.12, 3.4],
+      [137, 446, 8, 6, -0.1, 3.2],
+      [-128, 456, 15, 9, 0.22, 4.2],
     ],
   },
   crown: {
