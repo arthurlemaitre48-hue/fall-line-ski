@@ -5,275 +5,197 @@
     <title>Fall Line</title>
     <meta
       name="claude:search"
-      content="Fall Line is a 3D freestyle ski game with physics-based two-stick controls and no trick buttons. Ride invented snow parks with jump lines, rails, a superpipe, stair sets and cliffs, set session markers, place your own rails and tune the physics. Similar genre to Jibbers, Skate and Shredders. Works with a controller, touch or keyboard."
+      content="Fall Line is a 3D freestyle ski game with physics-based two-stick controls and no trick buttons. Ride invented snow parks with jump lines, rails, a superpipe, stair sets and cliffs, set a session marker, place your own rails and tune the physics. Similar genre to Jibbers, Skate and Shredders. Works with a controller, touch or keyboard."
     />
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Fall Line" />
-    <meta name="theme-color" content="#14407a" />
+    <meta name="theme-color" content="#ffffff" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icon-180.png" />
     <link rel="icon" href="icon-192.png" />
+    <link rel="preload" href="wide.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
+    <body>
+    <svg width="0" height="0" style="position: absolute">
+      <path
+        id="wm"
+        paint-order="stroke"
+        stroke-linejoin="round"
+        d="M138 750V363H15V236H138Q142 132 216 80Q291 28 416 28Q494 28 580 48V165Q546 160 510 156Q475 153 446 153Q416 153 390 158Q364 164 348 180Q332 197 332 229V236H551V363H332V750ZM814 760Q709 760 644 720Q579 679 579 603Q579 541 627 498Q675 456 787 445L1002 424V419Q1002 349 895 349Q846 349 818 364Q791 378 781 410L586 396Q598 350 633 311Q668 272 733 248Q798 224 898 224Q1043 224 1120 275Q1196 326 1196 424V595Q1196 632 1196 657Q1197 682 1198 704Q1200 725 1203 750H1018L1014 706Q979 735 927 748Q875 760 814 760ZM776 599Q776 619 794 632Q813 644 856 644Q892 644 926 637Q959 630 980 613Q1002 596 1002 567V532L836 553Q808 557 792 567Q776 577 776 599ZM1283 750V40H1477V750ZM1569 750V40H1763V750ZM2015 750V40H2209V750ZM2303 170V30H2495V170ZM2301 750V236H2495V750ZM2587 750V236H2778V285Q2842 224 2966 224Q3007 224 3050 233Q3093 242 3129 264Q3165 287 3187 326Q3210 366 3210 426V750H3016V446Q3016 400 2984 380Q2952 359 2899 359Q2846 359 2814 380Q2782 400 2781 446V750ZM3631 762Q3528 762 3447 731Q3366 700 3319 640Q3273 580 3273 493Q3273 405 3317 345Q3361 285 3440 254Q3520 224 3625 224Q3736 224 3813 258Q3890 293 3927 362Q3965 430 3955 531H3468Q3473 573 3512 602Q3552 631 3631 631Q3701 631 3731 615Q3762 599 3776 573L3953 592Q3931 675 3844 718Q3757 762 3631 762ZM3627 345Q3552 345 3514 370Q3477 396 3469 432H3778Q3772 390 3734 368Q3697 345 3627 345Z"
+      />
+    </svg>
     <canvas id="c"></canvas>
     <section id="load" class="screen">
-      <h1 id="ln">Fall Line</h1>
-      <div class="bar"><i id="lb"></i></div>
+      <div class="lock">
+        <svg class="wm" viewBox="-60 -32 4090 854" role="img" aria-label="Fall Line"><use href="#wm" /></svg>
+        <div class="sk"><i id="lb"></i></div>
+        <p id="ln"></p>
+      </div>
     </section>
     <div id="fade"></div>
     <main id="menu" class="screen" hidden>
-      <div class="shade"></div>
-      <div class="mm" data-pg="main">
-        <svg class="logo" viewBox="0 0 420 190" aria-label="Fall Line" role="img">
-          <path
-            d="M14 176 118 52l44 52 34-38 92 110"
-            fill="none"
-            stroke="#ff5a1f"
-            stroke-width="13"
-            stroke-linejoin="round"
-            stroke-linecap="round"
-          />
-          <text x="104" y="104" class="lt" transform="rotate(-7 104 104)">Fall</text>
-          <text x="176" y="172" class="lt" transform="rotate(-7 176 172)">Line</text>
-        </svg>
-        <button data-a="go">Ride<small id="mpark"></small></button><button data-go="park">Parks</button
-        ><button data-go="cust">Customize</button><button data-a="tweakm">Tweaks</button><button data-go="set">Settings</button
-        ><button data-go="help">Controls</button>
+      <div class="lock" data-pg="main" data-sk>
+        <svg class="wm" viewBox="-60 -32 4090 854" role="img" aria-label="Fall Line"><use href="#wm" /></svg>
+        <div class="sk"><i></i></div>
+        <nav class="mm">
+          <div class="go"><button class="it" data-a="go" id="go">Ride</button><button id="spot" data-a="spot" tabindex="-1"></button></div>
+          <button class="it" data-go="cust">Rider</button>
+          <button class="it" data-go="set">Settings</button>
+          <button class="it" data-a="quit" id="quit" hidden>Quit</button>
+        </nav>
       </div>
-      <div class="panel parks" data-pg="park" hidden>
-        <button class="bk" data-go="main">Back</button>
-        <h1>Parks</h1>
-        <div id="places" class="grid two2"></div>
-        <h2>Start from</h2>
-        <div id="spots" class="seg"></div>
-        <h2>Time of day</h2>
-        <div id="skies" class="seg"></div>
+      <div class="page" data-pg="cust" data-sk hidden>
+        <div class="sk"><i></i></div>
+        <h1>Rider</h1>
+        <div class="sc" id="cust"></div>
+        <button class="it bk" data-a="back">Back</button>
       </div>
-      <div class="panel" data-pg="cust" hidden>
-        <button class="bk" data-go="main">Back</button>
-        <h1>Customize</h1>
-        <div id="cust"></div>
-        <h2>Quick fits</h2>
-        <div id="fits" class="seg fit"></div>
-        <p>Turn the rider with the right stick.</p>
-      </div>
-      <div class="panel" data-pg="set" hidden>
-        <button class="bk" data-go="main">Back</button>
+      <div class="page" data-pg="set" data-sk hidden>
+        <div class="sk"><i></i></div>
         <h1>Settings</h1>
-        <h2>Graphics</h2>
-        <div id="quals" class="seg"></div>
-        <h2>Sound</h2>
-        <div class="seg"><button data-a="snd" id="sndb">Sound on</button><button data-a="mus" id="musb">Music on</button></div>
-        <h2>Screen</h2>
-        <div class="seg">
-          <button data-a="deck">Second screen</button><button data-a="full" id="fullb">Full screen</button
-          ><button data-a="ov">Input overlay</button>
-        </div>
-        <p id="inst">
-          On iPhone or iPad: open this page in Safari, tap Share, then Add to Home Screen.<br />On Android:
-          <a href="FallLine.apk" download>download the app (APK)</a>.
-        </p>
-        <p class="cr">All parks, art and music are original to this game.</p>
+        <div class="sc" id="sets"></div>
+        <button class="it bk" data-a="back">Back</button>
       </div>
-      <div class="panel" data-pg="help" hidden>
-        <button class="bk" data-go="main">Back</button>
+      <div class="page full" data-pg="help" data-sk hidden>
+        <div class="sk"><i></i></div>
         <h1>Controls</h1>
-        <div id="help">
-          <table>
-            <thead>
-              <tr>
-                <th>Action</th>
-                <th>Controller</th>
-                <th>Keyboard</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Lean and carve. Full stick skids. Up and down shifts your weight</td>
-                <td>Left stick</td>
-                <td>A D</td>
-              </tr>
-              <tr>
-                <td>Wind up spins and flips before the lip. Balance on rails</td>
-                <td>Right stick</td>
-                <td>Arrows</td>
-              </tr>
-              <tr>
-                <td>Pop</td>
-                <td>Hold LT or RT to go down, let go to pop. In the air, hold both to tuck and spin faster</td>
-                <td>Ctrl or Space, hold and release</td>
-              </tr>
-              <tr>
-                <td>Tuck in the air, spins faster</td>
-                <td>LT left leg, RT right leg</td>
-                <td>Hold Ctrl or Space</td>
-              </tr>
-              <tr>
-                <td>Grab, stick angle picks the grab</td>
-                <td>LB left hand, RB right hand</td>
-                <td>F, G</td>
-              </tr>
-              <tr>
-                <td>Butter</td>
-                <td>Left stick up or down</td>
-                <td>W S</td>
-              </tr>
-              <tr>
-                <td>Stop</td>
-                <td>Left stick in a lower corner</td>
-                <td>A or D with S</td>
-              </tr>
-              <tr>
-                <td>Shifty</td>
-                <td>Sticks in opposite directions</td>
-                <td>A with right arrow</td>
-              </tr>
-              <tr>
-                <td>Spawn speed</td>
-                <td>D-pad left, right</td>
-                <td>Alt with left, right</td>
-              </tr>
-              <tr>
-                <td>Regular or switch</td>
-                <td>D-pad down</td>
-                <td>Alt with down</td>
-              </tr>
-              <tr>
-                <td>Drone</td>
-                <td>D-pad up</td>
-                <td>Alt with up</td>
-              </tr>
-              <tr>
-                <td>Respawn at marker</td>
-                <td>Hold Y</td>
-                <td>Hold R</td>
-              </tr>
-              <tr>
-                <td>Ride a lift, when close and slow</td>
-                <td>X</td>
-                <td>2</td>
-              </tr>
-              <tr>
-                <td>Get up after a fall</td>
-                <td>LT or RT</td>
-                <td>Space</td>
-              </tr>
-              <tr>
-                <td>Replay editor</td>
-                <td>Pause menu</td>
-                <td>Pause menu</td>
-              </tr>
-              <tr>
-                <td>Tweak menu</td>
-                <td>View</td>
-                <td>F4</td>
-              </tr>
-              <tr>
-                <td>Overlay, camera, pause</td>
-                <td>R3 for camera, Menu for pause</td>
-                <td>F1, C, Esc</td>
-              </tr>
-            </tbody>
-          </table>
-          <p>
-            First spin: push the right stick to wind up on the way to the lip. As you pop, push the left stick the same way. Then
-            let both sticks go. For a cork, pull the left stick to the lower corner on the same side.
-          </p>
+        <div class="help" id="cpad">
+          <svg viewBox="0 0 1200 430" role="img" aria-label="Controller layout">
+            <path
+              d="M462 92h276c78 0 100 46 118 130 18 80 26 178-26 188-46 8-70-72-116-92-34-14-194-14-228 0-46 20-70 100-116 92-52-10-44-108-26-188 18-84 40-130 118-130Z"
+            />
+            <path
+              d="M412 82c10-14 26-20 46-20h84v20ZM788 82c-10-14-26-20-46-20h-84v20ZM424 52c2-28 14-44 38-44h46v44ZM776 52c-2-28-14-44-38-44h-46v44Z"
+            />
+            <g class="w">
+              <circle cx="446" cy="176" r="34" />
+              <circle cx="672" cy="262" r="34" />
+              <path d="M516 230h24v20h20v24h-20v20h-24v-20h-20v-24h20Z" />
+              <circle cx="754" cy="142" r="15" />
+              <circle cx="754" cy="210" r="15" />
+              <circle cx="720" cy="176" r="15" />
+              <circle cx="788" cy="176" r="15" />
+              <rect x="554" y="150" width="26" height="13" />
+              <rect x="620" y="150" width="26" height="13" />
+            </g>
+            <circle cx="446" cy="176" r="19" /><circle cx="672" cy="262" r="19" />
+            <g class="g">
+              <text x="754" y="148">Y</text><text x="720" y="182">X</text><text x="754" y="216">A</text
+              ><text x="788" y="182">B</text>
+            </g>
+            <g class="n">
+              <path d="M330 30H466" />
+              <path d="M330 176H429" />
+              <path d="M330 262H506" />
+              <path d="M330 344H567V157" />
+              <path d="M870 72H700" />
+              <path d="M870 142H770" />
+              <path d="M870 222H720V192" />
+              <path d="M870 298H672V278" />
+              <path d="M870 392H633V157" />
+            </g>
+            <g class="t e">
+              <text><tspan x="318" y="29" class="b">LT RT, hold and let go to pop</tspan><tspan x="318" y="55">Hold in the air to tuck</tspan></text>
+              <text><tspan x="318" y="175" class="b">Skis</tspan><tspan x="318" y="201">Edges, nose and tail</tspan></text>
+              <text><tspan x="318" y="261" class="b">Up drone, down switch</tspan><tspan x="318" y="287">Left and right start speed</tspan></text>
+              <text><tspan x="318" y="351" class="b">Tweak</tspan></text>
+            </g>
+            <g class="t">
+              <text><tspan x="882" y="71" class="b">LB RB, grab</tspan><tspan x="882" y="97">The stick picks which one</tspan></text>
+              <text><tspan x="882" y="149" class="b">Hold to respawn</tspan></text>
+              <text><tspan x="882" y="229" class="b">Lift</tspan></text>
+              <text><tspan x="882" y="297" class="b">Shoulders</tspan><tspan x="882" y="323">Wind up, spin, flip</tspan><tspan x="882" y="349">Click for camera</tspan></text>
+              <text><tspan x="882" y="399" class="b">Pause</tspan></text>
+            </g>
+          </svg>
         </div>
+        <dl class="help" id="ckey" hidden>
+          <div><dt>A D</dt><dd>Edge</dd></div>
+          <div><dt>W S</dt><dd>Nose, tail</dd></div>
+          <div><dt>Arrows</dt><dd>Shoulders: wind up, spin, flip</dd></div>
+          <div><dt>Space</dt><dd>Hold, let go to pop. Tuck in the air</dd></div>
+          <div><dt>F G</dt><dd>Grab</dd></div>
+          <div><dt>R</dt><dd>Hold: respawn</dd></div>
+          <div><dt>C</dt><dd>Camera</dd></div>
+          <div><dt>2</dt><dd>Lift</dd></div>
+          <div><dt>Alt + left, right</dt><dd>Start speed</dd></div>
+          <div><dt>Alt + up, down</dt><dd>Drone, switch</dd></div>
+          <div><dt>F4</dt><dd>Tweak</dd></div>
+          <div><dt>Esc</dt><dd>Pause</dd></div>
+        </dl>
+        <div id="hsel"></div>
+        <button class="it bk" data-a="back">Back</button>
       </div>
-      <div id="dem"><b id="dtr"></b><span id="dpk"></span></div>
-      <div class="foot">
-        <span><kbd>A</kbd> Select</span><span id="fb" hidden><kbd>B</kbd> Back</span>
-      </div>
-      <div class="go"><button data-a="go" id="go">Drop in</button></div>
+      <b id="dtr" hidden></b>
     </main>
     <section id="hud" class="screen" hidden>
-      <button class="pz" data-a="pause" aria-label="Pause"><i></i><i></i></button>
-      <div id="trick"></div>
-      <div id="lift" hidden>Press X to ride the lift</div>
-      <div id="sp">
-        <small>Spawn point</small><b id="sn"></b>
-        <div>
-          <span id="sst"></span><span>Speed <em id="ssp"></em></span>
-        </div>
-      </div>
-      <div id="ov">
-        <div class="t">
-          <span id="olt">Left tuck</span><span id="ort">Right tuck</span><span id="olg">Left grab</span
-          ><span id="org">Right grab</span>
-        </div>
-        <div class="k">
-          <i><u id="ol"></u></i><i><u id="or"></u></i>
-        </div>
-      </div>
-      <div class="br"><span id="kmh">0</span><small>km/h</small></div>
+      <button class="pz" data-a="pause" aria-label="Pause"></button>
+      <button id="lift" hidden><kbd data-p="X" data-k="2"></kbd>Lift</button>
     </section>
     <div id="rep" hidden>
-      <div class="rt"><b id="rnm"></b><span id="rst"></span></div>
-      <div class="rb">
+      <b id="rnm"></b>
+      <div class="bar">
         <div class="tl2">
-          <input type="range" id="rtl" min="0" max="10" step=".01" value="0" aria-label="Timeline" />
+          <input type="range" id="rtl" min="0" max="10" step=".01" value="0" tabindex="-1" aria-label="Timeline" />
           <div id="rkm"></div>
         </div>
         <div class="rr">
-          <button data-w="play" id="rpl">Pause</button><button data-w="speed" id="rsp">1x</button
-          ><button data-w="cam" id="rcm">Follow</button><button data-w="key" id="rky">Keyframe</button
-          ><button data-w="clear">Clear</button><button data-w="save">Export video</button><button data-w="close">Close</button
-          ><span id="rtm"></span>
+          <button data-w="play"><kbd data-p="A" data-k="Space"></kbd><span id="rpl"></span></button
+          ><button data-w="cam"><kbd data-p="‹ ›" data-k="A D"></kbd><span id="rcm"></span></button
+          ><button data-w="speed"><kbd data-p="˄ ˅" data-k="Alt ↑ ↓"></kbd><span id="rsp"></span></button
+          ><button data-w="key"><kbd data-p="X" data-k="2"></kbd><span id="rky"></span></button
+          ><button data-w="clear" id="rcl" hidden>Clear</button
+          ><button data-w="save"><kbd data-p="View" data-k="F4"></kbd>Save video</button
+          ><button data-w="hide"><kbd data-p="Y" data-k="T"></kbd>Hide</button
+          ><button data-w="close"><kbd data-p="B" data-k="Esc"></kbd>Close</button><span id="rst"></span><span id="rtm"></span>
         </div>
-        <p>
-          <kbd>A</kbd> play <kbd>LT RT</kbd> scrub <kbd>D-pad</kbd> camera, speed <kbd>X</kbd> keyframe <kbd>Y</kbd> hide
-          <kbd>B</kbd> close
-        </p>
       </div>
     </div>
-    <div id="drone" hidden>
-      <b>Drone</b>
-      <p><kbd>Left stick</kbd> move <kbd>Right stick</kbd> look <kbd>LB RB</kbd> down, up</p>
-      <p><kbd>A</kbd> spawn here <kbd>X</kbd> session marker <kbd>D-pad up</kbd> close</p>
-      <p><kbd>RT</kbd> place <strong id="dobj"></strong> <kbd>Y</kbd> next object <kbd>LT</kbd> undo</p>
-      <div id="dbt">
-        <button data-g="a">Spawn here</button><button data-g="x">Marker</button><button data-g="rt">Place</button
-        ><button data-g="y">Next object</button><button data-g="b">Undo</button><button data-g="up">Close</button>
+    <div id="drone" class="bar" hidden>
+      <div class="rr">
+        <button data-g="a"><kbd data-p="A" data-k="Enter"></kbd>Ride here</button
+        ><button data-g="x"><kbd data-p="X" data-k="2"></kbd>Marker</button
+        ><button data-g="rt"><kbd data-p="RT" data-k="Space"></kbd>Place <span id="dobj"></span></button
+        ><button data-g="y"><kbd data-p="Y" data-k="T"></kbd>Next</button
+        ><button data-g="b"><kbd data-p="LT" data-k="Backspace"></kbd>Undo</button
+        ><button data-g="up"><kbd data-p="˄" data-k="Esc"></kbd>Close</button>
       </div>
     </div>
-    <div id="note"><b id="n1"></b><span id="n2"></span></div>
+    <div id="say">
+      <div id="trick"></div>
+      <div id="note"><b id="n1"></b><span id="n2"></span></div>
+    </div>
     <div id="touch" hidden>
       <div id="tzl"></div>
       <div id="tzr"></div>
       <div id="tsl" class="ts"><i></i></div>
       <div id="tsr" class="ts"><i></i></div>
-      <button data-k="popl" class="c1">Pop</button><button data-k="lb" class="c2">Grab L</button
-      ><button data-k="popr" class="c3">Pop</button><button data-k="rb" class="c4">Grab R</button
+      <button data-k="popl" class="c1">Pop</button><button data-k="lb" class="c2">Grab</button
+      ><button data-k="popr" class="c3">Pop</button><button data-k="rb" class="c4">Grab</button
       ><button data-k="resp" class="c5">Respawn</button>
     </div>
     <section id="pause" class="screen" hidden>
-      <div class="shade"></div>
-      <div class="mm pm">
-        <h1>Paused</h1>
-        <button data-a="resume">Keep riding</button><button data-a="reset">Respawn at marker</button
-        ><button data-a="mark">Set marker here</button><button data-a="replay">Replay editor</button
-        ><button data-a="drone">Drone and object placer</button><button data-a="tweak">Tweaks</button
-        ><button data-a="cam">Change camera</button><button data-a="sky">Time of day</button
-        ><button data-a="menu">Main menu</button>
-        <div class="spd">
-          <button data-a="slow" aria-label="Slower spawn">−</button><span>Spawn speed <b id="pspd"></b></span
-          ><button data-a="fast" aria-label="Faster spawn">+</button><button data-a="stance" id="pstn">Regular</button>
-        </div>
+      <div class="lock" data-sk>
+        <div class="sk"><i></i></div>
+        <nav class="mm">
+          <button class="it" data-a="resume">Resume</button>
+          <button class="it" data-a="reset">Respawn</button>
+          <button class="it" data-a="replay">Replay</button>
+          <button class="it" data-go="set">Settings</button>
+          <button class="it" data-a="menu">Leave</button>
+        </nav>
       </div>
     </section>
     <section id="tweak" class="screen" hidden>
-      <div class="tw">
-        <div class="th">
-          <b>Tweak menu</b><button data-a="pprev" aria-label="Previous preset">‹</button><span id="pn"></span
-          ><button data-a="pnext" aria-label="Next preset">›</button><button data-a="twreset">Reset</button>
-        </div>
-        <div id="tws"></div>
-        <button data-a="resume" class="pri">Done</button>
+      <div class="page" data-sk>
+        <div class="sk"><i></i></div>
+        <h1>Tweak</h1>
+        <div class="sc" id="tws"></div>
+        <button class="it bk" data-a="resume">Done</button>
       </div>
     </section>
     <script src="game.js"></script>
