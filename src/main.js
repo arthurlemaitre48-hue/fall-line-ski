@@ -33,6 +33,7 @@ const store = {
 import { Replay } from "./replay.js";
 import { Ragdoll } from "./ragdoll.js";
 import { PARKS } from "./parks.js";
+import { Rig, VIEWS } from "./camera.js";
 const SKY = {
   day: {
     n: "Midday",
@@ -265,7 +266,7 @@ const S = {
   q: store.get("q", mob ? "medium" : "high"),
   look: { gear: 0, ...FITS[0], ...store.get("look", {}) },
   snd: store.get("snd", true),
-  cam: store.get("cam", 0),
+  cam: store.get("cam", 0) % VIEWS.length,
   mus: store.get("mus", true),
   ov: store.get("ov2", false),
   state: "boot",
@@ -2164,69 +2165,12 @@ function lights() {
   });
 }
 // ---------- camera ----------
-const cs = { yaw: 0, pos: V(), look: V(), init: 1, shake: 0, fov: 62 },
+const cs = { yaw: 0, pos: V(), look: V(), init: 1, shake: 0, fov: 68 },
   RP = V(),
-  CAMS = ["Follow", "Low and close", "Wide", "Rider view"];
-function camera(dt, t) {
-  const v = P.vel,
-    h = Math.hypot(v.x, v.z),
-    sp = v.length();
-  if (h > (P.st == "crash" ? 3 : 1.5) && !P.pipe)
-    cs.yaw += wrap(Math.atan2(v.x, v.z) - cs.yaw) * damp(P.st == "air" ? 1.4 : P.st == "crash" ? 0.8 : 4, dt);
-  const m = S.cam,
-    y = cs.yaw,
-    air = P.st == "air" ? Math.min(1, G.air * 1.2) : 0,
-    [D, H, L] = [
-      [4.1, 1.55, 0.92],
-      [2.9, 0.65, 0.85],
-      [8, 3.6, 1.0],
-      [0, 0, 0],
-    ][m],
-    pt = cam.aspect < 1 ? 1.35 : 1,
-    f = V(Math.sin(y), 0, Math.cos(y)),
-    tgt = RP.clone();
-  if (m == 3) {
-    sk.root.updateMatrixWorld();
-    const hp = sk.head.getWorldPosition(V()),
-      q = sk.root.quaternion;
-    hp.add(V(0, 0.17, 0.14).applyQuaternion(q));
-    cam.position.copy(hp);
-    cam.up.copy(up).applyQuaternion(q);
-    cam.lookAt(hp.clone().add(V(0, -0.22, 1).applyQuaternion(q)));
-    sk.head.visible = false;
-  } else {
-    const want = tgt.clone().addScaledVector(f, -(D + air * 0.8 + sp * 0.025) * pt);
-    want.y = tgt.y + (H + air * 0.2) * pt - cl(v.y / Math.max(h, 3), -0.75, 0.3) * D * 0.55;
-    const gh = world.height(want.x, want.z) + 0.45;
-    if (want.y < gh) want.y = gh;
-    sk.head.visible = true;
-    cam.up.set(0, 1, 0);
-    const lk = tgt
-      .clone()
-      .add(V(0, L, 0))
-      .addScaledVector(f, 1.0 + sp * 0.03);
-    if (cs.init) {
-      cs.pos.copy(want);
-      cs.look.copy(lk);
-      cs.init = 0;
-    }
-    cs.pos.x = lerp(cs.pos.x, want.x, damp(13, dt));
-    cs.pos.z = lerp(cs.pos.z, want.z, damp(13, dt));
-    cs.pos.y = lerp(cs.pos.y, want.y, damp(P.st == "air" ? 5 : 10, dt));
-    cs.look.lerp(lk, damp(18, dt));
-    const g2 = world.height(cs.pos.x, cs.pos.z) + 0.35;
-    if (cs.pos.y < g2) cs.pos.y = g2;
-    cam.position.copy(cs.pos);
-    cam.lookAt(cs.look);
-    cam.rotateZ(-(P.tilt || 0) * 0.05);
-  }
-  cs.shake *= Math.exp(-5 * dt);
-  const s = cs.shake * 0.12 + cl((sp - 22) / 40) * 0.012;
-  cam.position.x += Math.sin(t * 47) * s;
-  cam.position.y += Math.sin(t * 59) * s;
-  cs.fov = lerp(cs.fov, (m == 3 ? 84 : 62) + cl(sp / 32) * 20, damp(3, dt));
-  cam.fov = cs.fov * (cam.aspect < 1 ? 1.12 : 1);
-  cam.updateProjectionMatrix();
+  CAMS = VIEWS.map((v) => v.n),
+  rig = new Rig(cam, world, cs);
+function camera(dt) {
+  rig.update(dt, { P, G, ttl, inp, pos: RP, rate: K.slow * tsc, view: S.cam, portrait: cam.aspect < 1 });
 }
 const MC = { y: 0, c: 0 };
 function menuCam(t, dt) {
@@ -3194,7 +3138,7 @@ function tweak() {
   show("tweak");
 }
 function nextCam() {
-  S.cam = (S.cam + 1) % 4;
+  S.cam = (S.cam + 1) % CAMS.length;
   store.set("cam", S.cam);
   cs.init = 1;
   note(CAMS[S.cam]);
@@ -3479,7 +3423,7 @@ function tick(dt, t) {
     } else if (lbT > 0 && (lbT -= dt) <= 0) label("");
     animate(d2, t);
     effects(d2);
-    camera(dt, t);
+    camera(dt);
     rp.rec(d2, {
       p: RP.toArray(),
       v: P.vel.toArray(),
@@ -3638,6 +3582,7 @@ window.__g = {
   world,
   cam,
   cs,
+  rig,
   step,
   tick,
   comp,
