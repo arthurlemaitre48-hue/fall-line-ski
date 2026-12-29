@@ -7,6 +7,8 @@ import { LightPass } from "./post.js";
 import { World, U, initTextures, loadTex, softShadows, fx, vn } from "./world.js";
 import { Skier, FITS, COL, PARTS, loadRider, skyMat, Spray, snowfall, Track } from "./skier.js";
 import { Input, Link, Sound, Native } from "./io.js";
+import { Pacer, Governor, ladder } from "./pace.js";
+import { GpuTimer, setupComposer, splitDepth, prewarm, guard, facts, gpuName, guess } from "./device.js";
 const $ = (i) => document.getElementById(i),
   cl = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x),
   lerp = (a, b, t) => a + (b - a) * t,
@@ -184,8 +186,8 @@ const SKY = {
 };
 const QS = {
   low: {
-    hp: 640,
-    ms: 2,
+    hp: 720,
+    ms: 4,
     sh: 1024,
     near: 110,
     nr: 42,
@@ -273,6 +275,7 @@ const S = {
 if (!PARKS[S.place]) S.place = "cloudline";
 const qp = new URLSearchParams(location.search);
 if (qp.get("q")) S.q = qp.get("q");
+if (qp.get("safe")) S.q = "low";
 if (qp.get("sky")) S.sky = qp.get("sky");
 if (qp.get("place")) S.place = qp.get("place");
 const Q = { ...(QS[S.q] || QS.medium) };
@@ -282,6 +285,8 @@ R.shadowMap.enabled = true;
 R.shadowMap.type = T.PCFSoftShadowMap;
 R.toneMapping = T.NoToneMapping;
 R.outputColorSpace = T.LinearSRGBColorSpace;
+R.debug.checkShaderErrors = false; // asking stalls the GPU; prewarm() asks once for all
+guard(R.domElement);
 const scene = new T.Scene();
 scene.fog = new T.FogExp2(0xffffff, 1e-5);
 const cam = new T.PerspectiveCamera(62, 1, 0.12, 60000);
@@ -366,20 +371,28 @@ if(uSunP.z>0.&&uSunP.x>0.&&uSunP.x<1.&&uSunP.y>0.&&uSunP.y<1.){float vis=smooths
 c*=uEx;c=aces(c);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.14);c=mix(c,c*c*(3.-2.*c),.42);c=mix(c*vec3(.95,.99,1.06),c*vec3(1.03,1.005,.965),smoothstep(.15,.85,l));c*=1.-r2*.42;c=pow(max(c,0.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23))+uT)*43758.5)-.5)/170.;gl_FragColor=vec4(c+uFl,1.);}`,
 });
 comp.addPass(fin);
-// the canvas always matches the panel; only the 3D buffer behind it scales, then gets sharpened
+setupComposer(comp, R);
+// the canvas always matches the panel, pixel for pixel; only the 3D buffer behind it scales, then gets sharpened
 let dyn = 1,
-  eco = 0;
+  px = null;
 function resize() {
-  const w = innerWidth,
-    h = innerHeight,
-    m = Math.min(w, h),
+  const w = innerWidth || 2,
+    h = innerHeight || 2,
     d = devicePixelRatio || 1,
-    pc = Math.min(d, Math.max(1080, Q.hp) / m),
-    p = Math.min(pc, Q.hp / m) * dyn;
-  R.setPixelRatio(pc);
-  R.setSize(w, h, false);
-  comp.setPixelRatio(p);
-  comp.setSize(w, h);
+    bw = px ? px[0] : Math.round(w * d),
+    bh = px ? px[1] : Math.round(h * d),
+    kc = Math.min(1, Math.max(1080, Q.hp) / Math.min(bw, bh)),
+    cw = Math.round(bw * kc),
+    ch = Math.round(bh * kc),
+    kb = Math.min(1, Q.hp / Math.min(cw, ch)) * dyn,
+    rw = Math.round((cw * kb) / 2) * 2,
+    rh = Math.round((ch * kb) / 2) * 2,
+    pc = ch / h,
+    p = rh / h;
+  R.setPixelRatio(1);
+  if (R.domElement.width != cw || R.domElement.height != ch) R.setSize(cw, ch, false);
+  comp._pixelRatio = 1;
+  comp.setSize(rw, rh);
   cam.aspect = w / h;
   cam.updateProjectionMatrix();
   spray.m.material.uniforms.uH.value = snowp.material.uniforms.uH.value = h * p;
@@ -387,8 +400,22 @@ function resize() {
   fin.uniforms.uPx.value.set(1 / (w * p), 1 / (h * p));
   fin.uniforms.uShp.value = lerp(0.85, 0.45, cl((p / pc - 0.6) / 0.4));
 }
-addEventListener("resize", resize);
+addEventListener("resize", () => {
+  px = null;
+  resize();
+});
 resize();
+try {
+  // fractional pixel ratios round the page to 1919 or 1921 pixels, this is the real number
+  new ResizeObserver(([e]) => {
+    const b = e.devicePixelContentBoxSize?.[0],
+      d = devicePixelRatio || 1;
+    // only trusted as a correction of the last pixel or two
+    if (!b || Math.abs(b.inlineSize - innerWidth * d) > 3 || Math.abs(b.blockSize - innerHeight * d) > 3) return;
+    px = [b.inlineSize, b.blockSize];
+    resize();
+  }).observe(R.domElement, { box: "device-pixel-content-box" });
+} catch {}
 // night: headlamp plus the nearest floodlights
 const NL = Q.L ? (Q.L.hq ? 5 : 3) : 2,
   lamp = new T.SpotLight(0xfff0d8, 0, 60, 0.62, 0.65, 1.4),
@@ -3130,6 +3157,19 @@ async function loadPlace(id) {
   else if (DC.h > 19.5) DC.h = 8.5;
   applySky(qp.get("sky") || PARKS[id].time);
   setSpot(0);
+  if (!window.__lock || window.__warm) {
+    bar(0.88);
+    pose0();
+    RP.copy(P.pos);
+    warm();
+    S.state = "warm";
+    await prewarm(R, scene, cam, () => {
+      for (let i = 0; i < 4; i++) spray.emit(P.pos.x, P.pos.y + 1, P.pos.z, 0, 1, 0, 0.5, 0.05);
+      tick(1 / 60, 0);
+      comp.render(1 / 60);
+    });
+    bar(1);
+  } else splitDepth(scene);
   toMenu(boot ? "main" : "park");
   boot = 0;
   sendMap();
@@ -3363,37 +3403,119 @@ let spT = 0,
   tsc = 1,
   lch = 0,
   lnr = null,
-  last = 0,
   acc = 0,
-  ft = 16,
-  fc = 0,
+  clock = 0,
+  auT = 0,
   hud = 0,
   rh = 0;
-const H = 1 / 120;
+const H = 1 / 120,
+  late = { hold: 0, lt: 0, rt: 0, a: 0 }, // presses that came in a frame without a physics step
+  tA = V(),
+  tB = V(),
+  tC = V();
+// quality: starts from what this machine settled on last time, see pace.js
+const GPU = gpuName(R.getContext()),
+  gt = new GpuTimer(R.getContext()),
+  LAD = ladder(Math.min(Q.hp, Math.max(480, Math.min(R.domElement.width, R.domElement.height))), 720, !!lp, !!Q.bloom),
+  PK = ["v9", GPU, S.q].join("|"),
+  old = store.get("perf", null),
+  mem = old && old.k == PK ? old : null,
+  Q0 = { lod: Q.lod, near: Q.near },
+  pace = new Pacer(Native?.refresh?.() || 60),
+  gov = new Governor(LAD.length, {
+    lv: qp.get("safe") ? 9 : mem ? mem.lv : mob ? guess(GPU) : 0,
+    cpu: mem?.cpu || 0,
+    ban: mem && Date.now() - mem.at < 4 * 864e5 ? mem.ban : 99,
+    fast: mem ? mem.fast : true,
+  });
+function setLevel(first) {
+  const l = LAD[gov.lv],
+    k = [1, 0.82, 0.68][gov.cpu],
+    was = dyn;
+  dyn = l.s;
+  if (lp) lp.enabled = l.L;
+  bloom.enabled = l.B;
+  Q.lod = world.q.lod = Q0.lod * k;
+  Q.near = world.q.near = Math.round(Q0.near * k);
+  if (was != dyn) resize();
+  if (!first) store.set("perf", { k: PK, at: Date.now(), ...gov.save() });
+}
+setLevel(1);
+window.flHz = (v) => (pace.hz = v);
+window.flHeat = (v) => (gov.heat = v);
+window.flTrim = () => R.renderLists.dispose();
+window.flPause = () => {
+  if (S.state == "play" || S.state == "drone") pause();
+  snd.c?.suspend();
+};
+window.flResume = () => snd.c?.resume();
+window.flBack = () => {
+  if (/load|warm|boot/.test(S.state) || (S.state == "menu" && S.page == "main")) return "exit";
+  if (S.state == "play") pause();
+  else if (__g.back) __g.back();
+  else if (/pause|tweak/.test(S.state)) pause();
+  else if (S.state == "menu") page("main");
+  else if (S.state == "drone") drone(false);
+  else if (S.state == "replay") repDo.close?.();
+  return "";
+};
+document.addEventListener("visibilitychange", () => (document.hidden ? flPause() : flResume()));
+const FS = { n: 0, t: 0, fps: 0, a: new Float64Array(90), i: 0, cpu: 0, calls: 0, tri: 0 };
+let begun = false;
 function frame(ms) {
-  const t = ms / 1000;
-  let dt = Math.min(0.05, t - last || 0.016);
-  last = t;
-  tick(dt, t);
-  comp.render(dt);
-  if (S.state == "play" && !window.__lock) {
-    ft = lerp(ft, dt * 1000, 0.05);
-    if (++fc > 90) {
-      fc = 0;
-      const o = dyn;
-      const lt = lp?.enabled;
-      if (ft > 20.5) {
-        if (dyn > 0.86) dyn -= 0.07;
-        else if (lp && lp.enabled) {
-          lp.enabled = false;
-        } else if (bloom.enabled && ft > 24) bloom.enabled = false;
-        else if (dyn > 0.7) dyn -= 0.06;
-      } else if (ft < 13.5 && dyn < 1) dyn = Math.min(1, dyn + 0.05);
-      if (o != dyn) resize();
-      if (lt && !lp.enabled) ft = 16;
-    }
-  }
   requestAnimationFrame(frame);
+  const dt = pace.tick(ms);
+  if (!dt || S.state == "load" || S.state == "warm") return;
+  const a = performance.now();
+  clock += dt;
+  if (facts.on) {
+    R.info.autoReset = false;
+    R.info.reset();
+  }
+  tick(dt, clock);
+  // the far shadow map renews now and then: the near one sits that frame out, so no frame pays for both
+  sun.shadow.autoUpdate = !(sun2.shadow.needsUpdate && sun.shadow.map);
+  gt.begin();
+  comp.render(dt);
+  const g = gt.end(),
+    cpu = performance.now() - a;
+  if (!begun) {
+    begun = true;
+    Native?.ready?.();
+  }
+  FS.cpu = lerp(FS.cpu, cpu, 0.1);
+  FS.a[FS.i++ % 90] = pace.gap;
+  FS.n++;
+  if (ms - FS.t > 1000) {
+    FS.fps = (FS.n * 1000) / (ms - FS.t);
+    FS.n = 0;
+    FS.t = ms;
+  }
+  facts.tick(dt, input.bits | 0, report);
+  if (window.__lock || !/play|menu|drone/.test(S.state)) return;
+  const e = gov.frame(pace.gap, pace.step * 1000, g, cpu);
+  if (e == "level" || e == "cpu") setLevel();
+  else if (e) {
+    // 120 only where the GPU has shown it can hold it; otherwise an even 60 on a 60 Hz panel
+    const f = e == "rate120" ? 120 : 60;
+    pace.aim(f);
+    Native?.setHz?.(f);
+    store.set("perf", { k: PK, at: Date.now(), ...gov.save() });
+  }
+}
+function report() {
+  const s = Float64Array.from(FS.a).sort(),
+    b = comp.renderTarget2,
+    q = R.domElement,
+    m = gov.stat || {};
+  FS.calls = R.info.render.calls;
+  FS.tri = R.info.render.triangles;
+  return (
+    `${FS.fps.toFixed(1)} fps  frame ${s[45].toFixed(1)} ms, worst ${s[89].toFixed(0)}  script ${FS.cpu.toFixed(1)}  GPU ${gt.x ? gt.ms.toFixed(1) : "no timer"}  late ${((m.miss || 0) * 100) | 0}%\n` +
+    `3D ${b.width}x${b.height} x${b.samples} on ${q.width}x${q.height}, page ${innerWidth}x${innerHeight} @${devicePixelRatio}  ${S.q} step ${gov.lv + 1}/${LAD.length} cpu ${gov.cpu} floor ${gov.top}  display ${pace.hz} Hz, every ${pace.div}\n` +
+    `${GPU}  draws ${FS.calls} triangles ${FS.tri} programs ${R.info.programs?.length} textures ${R.info.memory.textures}  ${S.state} ${S.place} ${P.st}\n` +
+    `sticks ${[inp.lx, inp.ly, inp.rx, inp.ry, inp.lt, inp.rt].map((v) => (+v || 0).toFixed(2)).join(" ")}  sound ${snd.c?.state || "off"}\n`
+  );
 }
 const Z = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, lb: 0, rb: 0, hold: 0 };
 function tick(dt, t) {
@@ -3458,13 +3580,19 @@ function tick(dt, t) {
       if (P.slo) P.slo += dt;
       tsc = lerp(tsc, tg, damp(tg < 1 ? 30 : 4, dt));
     }
+    // Physics runs up to or just past this moment and is drawn exactly at it, so what is seen is never a step old.
+    // At 60 and 120 Hz frames are whole steps and nothing is left over.
     acc += dt * K.slow * tsc;
-    while (acc >= H && S.state == "play") {
+    for (const k in late) if (late[k]) inp.e[k] ||= late[k];
+    const some = acc > H * 1e-3;
+    for (const k in late) late[k] = some ? 0 : inp.e[k];
+    while (acc > H * 1e-3 && S.state == "play") {
       step(H);
-      inp.e = { ...inp.e, hold: 0, lt: 0, rt: 0, a: 0 };
+      e.hold = e.lt = e.rt = e.a = 0;
+      if (inp.e != e) inp.e.hold = inp.e.lt = inp.e.rt = inp.e.a = 0;
       acc -= H;
     }
-    RP.lerpVectors(P.prev, P.pos, acc / H);
+    RP.lerpVectors(P.prev, P.pos, cl(1 + acc / H));
     if (P.pos.distanceTo(P.prev) > 3) RP.copy(P.pos);
     const sp = P.vel.length(),
       d2 = dt * K.slow * tsc;
@@ -3487,7 +3615,7 @@ function tick(dt, t) {
       sl: P.slip + (P.stop || 0) * 8,
       tr: $("trick").className ? $("trick").textContent : "",
     });
-    snd.upd(sp, P.st == "ground", P.slip * 0.12 + (P.stop || 0) * 0.8, P.st == "rail");
+    if ((auT ^= 1)) snd.upd(sp, P.st == "ground", P.slip * 0.12 + (P.stop || 0) * 0.8, P.st == "rail");
     snd.flow = 0.35 + cl(sp / 30) * 0.5;
     if ((hud -= dt) < 0) {
       hud = 0.05;
@@ -3531,10 +3659,10 @@ function tick(dt, t) {
     const L = U.uSun.value,
       q = (SR * 2) / Q.sh,
       yw = S.state == "drone" ? DR.yaw : S.state == "menu" && DM.on ? 0 : cs.yaw,
-      c = foc.clone().addScaledVector(V(Math.sin(yw), 0, Math.cos(yw)), S.state == "drone" ? 0 : 14);
+      c = tA.copy(foc).addScaledVector(tC.set(Math.sin(yw), 0, Math.cos(yw)), S.state == "drone" ? 0 : 14);
     sun.target.position.set(Math.round(c.x / q / 4) * q * 4, Math.round(c.y / q / 4) * q * 4, Math.round(c.z / q / 4) * q * 4);
     sun.position.copy(sun.target.position).addScaledVector(L, 200);
-    const cc = foc.clone().addScaledVector(V(Math.sin(yw), 0, Math.cos(yw)), 95);
+    const cc = tB.copy(foc).addScaledVector(tC, 95);
     if (s2at.distanceTo(cc) > 16) {
       s2at.copy(cc);
       sun2.target.position.copy(cc);

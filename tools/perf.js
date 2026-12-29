@@ -19,8 +19,12 @@ function hook() {
   const P = WebGL2RenderingContext.prototype,
     M = (window.__gl = { on: 0, draws: 0, tris: 0, inst: 0, pass: new Map(), prog: new Map(), links: 0, linkMs: 0, up: 0, upB: 0, mem: new Map(), rb: new Map(), fb: null, vp: [0, 0, 0, 0], cur: null, ids: new WeakMap(), n: 0 });
   const id = (o) => (o ? (M.ids.has(o) || M.ids.set(o, ++M.n), M.ids.get(o)) : 0);
+  const orig = {};
+  // bare: hooks off, draws do nothing, so time and garbage are the game's own
+  M.bare = () => { for (const n in orig) P[n] = orig[n]; for (const n of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) P[n] = () => {}; const l = orig.linkProgram; P.linkProgram = function (p) { M.linked++; return l.call(this, p); }; };
   const wrap = (n, f) => {
     const o = P[n];
+    orig[n] ??= o;
     if (o) P[n] = function (...a) { return f.call(this, (...b) => o.apply(this, b), ...a); };
   };
   const BPP = { 0x8058: 4, 0x8c43: 4, 0x8051: 3, 0x8c41: 3, 0x881a: 8, 0x881b: 6, 0x8814: 16, 0x8229: 1, 0x822b: 2, 0x822d: 2, 0x822f: 4, 0x822e: 4, 0x81a6: 3, 0x81a5: 2, 0x8cac: 4, 0x88f0: 4, 0x8cad: 5, 0x8c3a: 4, 0x8059: 4, 0x1908: 4, 0x1907: 3 };
@@ -76,12 +80,47 @@ function report(NAMES) {
     gl = document.getElementById("c").getContext("webgl2"),
     ex = gl.getExtension("WEBGL_debug_shaders"),
     o = { pass: [], sh: [] };
-  const src = (p) => { const s = (p.__sh || []).find((s) => /gl_FragColor|out\s+(highp|lowp|mediump)?\s*vec4|pc_fragColor/.test(s.__t || "")); return s; };
+  const src = (p) => (p.__sh || []).find((s) => /gl_FragColor|out\s+(highp|lowp|mediump)?\s*vec4|pc_fragColor/.test(s.__t || ""));
+  // a small preprocessor and call counter: what the longest path through the shader reads
+  const strip = (t) => {
+    const D = {}, st = [], o = [], on = () => st.every((x) => x.v);
+    const val = (e) => { e = e.replace(/\/\/.*/, "").replace(/defined\s*\(?\s*(\w+)\s*\)?/g, (_, n) => (n in D ? 1 : 0)); for (let i = 0; i < 6; i++) e = e.replace(/\b[A-Za-z_]\w*\b/g, (n) => (n in D ? D[n] || 0 : 0)); try { return !!(0, eval)(e); } catch { return false; } };
+    for (const l of t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\\\n/g, " ").split("\n")) {
+      const m = /^\s*#\s*(\w+)\s*(.*)/.exec(l);
+      if (!m) { if (on()) o.push(l.replace(/\/\/.*/, "")); continue; }
+      const [, k, r] = m, w = r.trim().split(/[\s(]/)[0];
+      if (k == "ifdef") st.push({ v: w in D, d: w in D }); else if (k == "ifndef") st.push({ v: !(w in D), d: !(w in D) });
+      else if (k == "if") { const v = val(r); st.push({ v, d: v }); } else if (k == "elif") { const x = st.at(-1), v = !x.d && val(r); x.v = v; x.d ||= v; } else if (k == "else") { const x = st.at(-1); x.v = !x.d; x.d = true; } else if (k == "endif") st.pop();
+      else if (k == "define" && on()) { const q = /^(\w+)(\([^)]*\))?\s*(.*)/.exec(r); if (q && !q[2]) D[q[1]] = q[3].replace(/\/\/.*/, "").trim(); else if (q) (D.__f ??= {})[q[1]] = q[3]; }
+    }
+    return [o.join("\n"), D];
+  };
+  const count = (t) => {
+    const [c, D] = strip(t), F = {}, re = /\b(?:void|float|vec[234]|mat[34]|bool|int|[A-Z]\w+)\s+(\w+)\s*\(([^)]*)\)\s*\{/g;
+    let m;
+    while ((m = re.exec(c))) { let d = 1, i = re.lastIndex; while (d && i < c.length) { if (c[i] == "{") d++; if (c[i] == "}") d--; i++; } F[m[1]] = (F[m[1]] || "") + c.slice(re.lastIndex, i - 1); re.lastIndex = i; }
+    const memo = {}, num = (x) => (/^\d+$/.test(x) ? +x : +D[x] || 4);
+    const cost = (b, dep) => {
+      let n = 0, i = 0;
+      const lp = /\bfor\s*\(\s*int\s+\w+\s*=\s*(-?\d+)\s*;\s*\w+\s*(<=?)\s*(\w+)[^)]*\)|\b(\w+)\s*\(/g;
+      lp.lastIndex = 0;
+      while ((m2 = lp.exec(b))) {
+        if (m2[3] != null) {
+          let j = lp.lastIndex, k = j; while (/\s/.test(b[k])) k++;
+          if (b[k] == "{") { let d = 1; j = ++k; while (d) { if (b[j] == "{") d++; if (b[j] == "}") d--; j++; } } else if (/^for\b/.test(b.slice(k))) { j = b.length; } else { j = b.indexOf(";", k) + 1; }
+          const save = lp.lastIndex, inner = cost(b.slice(k, j), dep); n += (num(m2[3]) - +m2[1] + (m2[2] == "<=" ? 1 : 0)) * inner; lp.lastIndex = Math.max(save, j);
+        } else { const f = m2[4]; if (/^texture(2D|Lod|Grad|Proj|LodOffset|Offset|2DLodEXT|CubeUV)?$|^texelFetch$/.test(f) && f != "textureCubeUV") n++; else if (F[f] != null && dep < 12) n += memo[f] ??= cost(F[f], dep + 1); else if (D.__f?.[f] && /texture/.test(D.__f[f])) n++; }
+      }
+      return n;
+      var m2;
+    };
+    return F.main ? cost(F.main, 0) : 0;
+  };
   const info = (p) => {
     const s = src(p); if (!s) return {};
-    const t = s.__t, a = (ex?.getTranslatedShaderSource?.(s) || "").replace(/#define[^\n]*/g, "");
-    const body = a.length > 200 ? a : t;
-    return { name: (t.match(/#define SHADER_NAME (.*)/) || [])[1] || "?", key: NAMES.find(([, r]) => new RegExp(r).test(t))?.[0] || "", f: (body.match(/\btexture(2D|Lod|Grad|Proj|2DLodEXT)?\s*\(/g) || []).length, real: a.length > 200, len: body.length };
+    const t = s.__t;
+    if (s.__f == null) try { s.__f = count(t); } catch (e) { s.__f = -1; }
+    return { name: (t.match(/#define SHADER_NAME (\w+)/) || [])[1] || "?", key: NAMES.find(([, r]) => new RegExp(r).test(t))?.[0] || "", f: s.__f, real: true, len: t.length, vt: count((p.__sh || []).find((x) => x != s)?.__t || "") };
   };
   for (const [k, p] of M.pass) o.pass.push({ k, d: p.d, t: p.t, pr: [...p.pr].map(([c, q]) => ({ ...q, ...info(c) })).sort((a, b) => b.t - a.t) });
   const mb = (m) => [...m.values()].reduce((a, x) => a + x.b, 0) / 1048576;
@@ -89,7 +128,7 @@ function report(NAMES) {
   const big = [...M.mem.values(), ...M.rb.values()].sort((a, b) => b.b - a.b).slice(0, 14).map((x) => `${x.w}x${x.h}${x.d ? "x" + x.d : ""}${x.s > 1 ? " ms" + x.s : ""} ${(x.b / 1048576).toFixed(1)}MB 0x${(x.f || 0).toString(16)}`);
   return Object.assign(o, { draws: M.draws, tris: M.tris, inst: M.inst, links: M.links, linked: M.linked, up: M.up, upB: M.upB, texMB: mb(M.mem), rbMB: mb(M.rb), rtTexMB: rtT.reduce((a, x) => a + x.b, 0) / 1048576, big, ntex: M.mem.size });
 }
-const NAMES = [["snow", "uMask[\\s\\S]*uSnowN|snowTex|uDet"], ["tree", "iTree|uTree|needle"], ["ssao", "define AO"], ["resolve", "define SSR"], ["final", "uSunP"], ["bloom", "bloomTexture|KERNEL_RADIUS|luminosityThreshold"], ["sky", "cloud|uStar"]];
+const NAMES = [["shadow", "packDepthToRGBA\\s*\\(\\s*(fragCoordZ|gl_FragCoord\\.z)"], ["snow", "uSnN|uSnowN|snowTex|uDet"], ["tree", "iTree|uTreeY|needle"], ["ssao", "define AO"], ["resolve", "define SSR"], ["final", "uSunP"], ["bloom", "bloomTexture|KERNEL_RADIUS|luminosityThreshold"], ["sky", "cloud|uStar"]];
 (async () => {
   const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--js-flags=--expose-gc --max-semi-space-size=128 --min-semi-space-size=128", "--enable-precise-memory-info"] });
   const c = await b.newContext({ viewport: { width: 853, height: 480 }, deviceScaleFactor: 2.25, userAgent: "Mozilla/5.0 (Linux; Android 13; AYN Thor) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36" });
@@ -122,7 +161,11 @@ const NAMES = [["snow", "uMask[\\s\\S]*uSnowN|snowTex|uDet"], ["tree", "iTree|uT
     }
     return ms;
   }, [n, on, rest]);
-  await ride(100, 0);
+  await ride(140, 0);
+  await ride(1, 1);
+  const r = await p.evaluate(report, NAMES);
+  await p.evaluate(() => { __gl.bare(); __gl.lk = __gl.linked; });
+  await ride(60, 0);
   // garbage: big young generation, no collection in between
   const gb = await p.evaluate(() => { gc(); gc(); return performance.memory.usedJSHeapSize; });
   await ride(200, 0);
@@ -134,11 +177,8 @@ const NAMES = [["snow", "uMask[\\s\\S]*uSnowN|snowTex|uDet"], ["tree", "iTree|uT
   const hp = (await cd.send("HeapProfiler.stopSampling")).profile, al = {};
   (function w(n) { const k = n.callFrame.functionName || "(anon)"; al[k] = (al[k] || 0) + n.selfSize; n.children.forEach(w); })(hp.head);
   await cd.send("Profiler.enable"); await cd.send("Profiler.setSamplingInterval", { interval: 200 }); await cd.send("Profiler.start");
-  await p.evaluate(() => { __gl.lk = __gl.linked; });
   const ms = await ride(FR, 0), pr = (await cd.send("Profiler.stop")).profile;
   const late = await p.evaluate(() => __gl.linked);
-  await ride(1, 1);
-  const r = await p.evaluate(report, NAMES);
   const B = { physics: ["step"], animation: ["animate"], world: ["update"], ui: ["hudUpd", "label", "send"], effects: ["effects"], camera: ["camera"], replay: ["rec"], input: ["read"], render: ["render"] };
   const by = new Map(pr.nodes.map((n) => [n.id, n])), par = new Map(), cost = {}, dt = pr.timeDeltas;
   for (const n of pr.nodes) for (const k of n.children || []) par.set(k, n.id);
@@ -156,7 +196,7 @@ const NAMES = [["snow", "uMask[\\s\\S]*uSnowN|snowTex|uDet"], ["tree", "iTree|uT
   out(`buffer uploads per frame: ${r.up} calls, ${(r.upB / 1024).toFixed(0)} KB; programs in all: ${r.linked}; textures: ${r.ntex}`);
   out(`JS split ms: ${top(cost, 1, "")}`); out(`JS self ms: ${top(self, 1, "")}`); out(`garbage KB/frame by function: ${top(al, 200 * 1024, "")}`);
   out("largest: " + r.big.join("; "));
-  out("passes (framebuffer | size | samples): draws, triangles, programs[draws/tris/static texture calls]");
+  out("passes (framebuffer | size | samples): draws, triangles, programs[draws/tris/texture reads per pixel]");
   for (const q of r.pass) out(`  ${q.k}  ${q.d} draws ${q.t | 0} tris  ` + q.pr.slice(0, 9).map((x) => `${x.key || x.name}[${x.d}/${x.t | 0}/${x.f}${x.real ? "" : "~"}]`).join(" "));
   const s = L.join("\n"); console.log(s);
   if (E.OUT) fs.writeFileSync(`${E.OUT}perf-${E.TAG || Q}.txt`, s + "\n");

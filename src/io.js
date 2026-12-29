@@ -28,13 +28,15 @@ export class Input {
     if (Native && Native.pad) {
       const s = Native.pad();
       if (s) {
-        const a = s.split(",").map(Number),
-          b = a[6];
-        const B = [];
-        for (let i = 0; i < 17; i++) B.push({ pressed: !!((b >> i) & 1), value: (b >> i) & 1 });
-        B[6] = { value: a[4], pressed: a[4] > 0.2 };
-        B[7] = { value: a[5], pressed: a[5] > 0.2 };
-        return { axes: a.slice(0, 4), buttons: B };
+        // same objects every frame, this runs before anything else does
+        const o = (this.np ??= { axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }),
+          a = s.split(","),
+          B = o.buttons,
+          b = (this.bits = +a[6]);
+        for (let i = 0; i < 4; i++) o.axes[i] = +a[i];
+        for (let i = 0; i < 17; i++) B[i].pressed = !!(B[i].value = (b >> i) & 1);
+        for (let i = 6; i < 8; i++) B[i].pressed = (B[i].value = +a[i - 2]) > 0.2;
+        return o;
       }
     }
     let best = null;
@@ -42,6 +44,7 @@ export class Input {
       if (g && g.connected) {
         if (!best || (g.mapping == "standard" && best.mapping != "standard") || g.buttons.some((b) => b.pressed)) best = g;
       }
+    this.bits = best ? best.buttons.reduce((s, b, i) => s | (b.pressed << i), 0) : 0;
     return best;
   }
   // left stick = legs and skis, right stick = shoulders and hips
@@ -128,7 +131,7 @@ export class Input {
       o.resp |= b(3);
       o.start |= b(9);
       o.f4 |= b(8);
-      o.r3 |= b(11);
+      o.r3 |= b(11) & !b(10); // both sticks pressed is the facts page
       o.up |= b(12);
       o.down |= b(13);
       o.left |= b(14);
