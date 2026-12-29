@@ -87,6 +87,11 @@ export class Rig {
           if (a * a + b * b < 900) L.push([c.a[k], c.a[k + 2], cl(0.5 + c.a[k + 3] * 0.1, 0.8, 1.7), c.a[k + 1] + c.a[k + 3]]);
         }
       }
+    const kx = (x + 1024) >> 5,
+      kz = (z + 1024) >> 5;
+    for (let i = -1; i < 2; i++)
+      for (let j = -1; j < 2; j++)
+        for (const b of w.bl?.get?.((kx + i) * 4096 + kz + j) || []) if (b[3] > 0.5) L.push([b[0], b[2], b[3] + 0.6, b[1] + b[3]]);
     for (const t of w.towers || []) if (Math.hypot(t[0] - x, t[2] - z) < 30) L.push([t[0], t[2], t[5] ? 3 : 0.9, 1e9]);
     for (const t of w.park?.lamps || []) if (Math.hypot(t[0] - x, t[1] - z) < 30) L.push([t[0], t[1], 0.75, 1e9]);
     this.near = L;
@@ -143,11 +148,15 @@ export class Rig {
       cz = Math.cos(yaw),
       p = q.pos;
     // the point the camera hangs from: his hips. Springy, so he moves inside the frame when he pops, drops or lands
-    const hy = st == "crash" ? 0.12 : HIP;
+    const hy = st == "crash" ? 0.12 : HIP,
+      // on a wall his hips stand out along the slope, not straight above the boots
+      nx = st == "ground" && P.n ? P.n.x * hy : 0,
+      nz = st == "ground" && P.n ? P.n.z * hy : 0,
+      ny = st == "ground" && P.n ? Math.max(0.1, P.n.y) * hy : hy;
     const wh = st == "crash" ? 7 : 11;
-    s.x.to(p.x, wh, dt, v.x * r);
-    s.z.to(p.z, wh, dt, v.z * r);
-    s.y.to(p.y + hy, mix(mix(8, 7, air), 5, fall), dt, v.y * r);
+    s.x.to(p.x + nx, wh, dt, v.x * r);
+    s.z.to(p.z + nz, wh, dt, v.z * r);
+    s.y.to(p.y + ny, mix(mix(8, 7, air), 5, fall), dt, v.y * r);
     // pitch follows the path: up the lip, over the top, down to the landing
     const pv = hs > 1 || st == "air" ? Math.atan2(v.y, Math.max(hs, 3)) : 0,
       d = cl(hs * 0.75, 5, 15);
