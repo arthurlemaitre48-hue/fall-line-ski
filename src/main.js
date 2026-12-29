@@ -1814,9 +1814,11 @@ function effects(dt) {
             [trL, 0.1],
             [trR, -0.1],
           ]) {
-        const x = P.pos.x + s.x * o,
-          z = P.pos.z + s.z * o;
-        t.add(x, Math.max(world.height(x, z), P.pos.y - 0.05) + 0.022, z, s.x, s.y, s.z, w, al);
+        // the mark starts at the tails, never under or over the skis
+        const b = f.x * P.vel.x + f.z * P.vel.z < 0 ? 0.88 : -0.88,
+          x = P.pos.x + s.x * o + f.x * b,
+          z = P.pos.z + s.z * o + f.z * b;
+        t.add(x, world.height(x, z) + 0.022, z, s.x, s.y, s.z, w, al);
       }
     }
     const k =
