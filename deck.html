@@ -1,28 +1,209 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Fall Line deck</title><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><style>
-@font-face{font-family:Fam;src:url(font.woff2) format('woff2');font-weight:400 900}
-:root{--bg:#0d1722;--pan:#172534;--btn:#22374c;--ink:#f3f7fb;--dim:#9fb3c7;--hot:#ff6a2b;--ok:#5fd39a;--bad:#ff8272}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:600 15px/1.3 Fam,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
-body{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
-nav,.act{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;padding:8px}nav{padding-bottom:4px}.act{padding-top:4px}
-button{font:inherit;color:var(--ink);background:var(--btn);border:0;border-radius:9px;min-height:46px;padding:6px 10px}button:active{background:var(--hot);color:#1c0a00}
-nav button{background:none;color:var(--dim);padding:6px 2px;border-radius:0;border-bottom:3px solid transparent}nav button[aria-selected=true]{color:var(--ink);border-color:var(--hot)}[aria-pressed=true]{background:var(--ink);color:#0d1722}
-main{position:relative;padding:4px 8px;overflow:hidden}main>section{position:absolute;inset:4px 8px;overflow-y:auto;touch-action:pan-y;scrollbar-width:none}
-#ride{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:8px;overflow:hidden}
-.p{background:var(--pan);border-radius:12px;padding:12px;overflow:hidden;position:relative}
-#bal{position:absolute;inset:0;width:100%;height:100%}#spd{position:absolute;left:12px;top:10px;font-weight:850;font-size:clamp(34px,11vh,64px);line-height:.9;font-variant-numeric:tabular-nums}#spd small{font-size:14px;font-weight:600;color:var(--dim)}
-#nums{display:grid;grid-template-columns:1fr 1fr;gap:10px 8px;align-content:start}#nums b{display:block;font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}#nums span,.d{color:var(--dim);font-size:13px}
-#coach{grid-column:1/-1;min-height:92px}#coach b{font-size:19px;display:block}#coach.ok b{color:var(--ok)}#coach.bad b{color:var(--bad)}
-.row{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.row button{flex:0 0 auto}h2{font-size:14px;margin:4px 0 6px;color:var(--dim);font-weight:650}
-#mapw{overflow:hidden;touch-action:none}#mapw canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:12px;touch-action:none}#mt,#mm{overflow-x:auto;scrollbar-width:none;touch-action:pan-x}#mt button,#mm button{flex:0 0 auto}#mt{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px}#mz{position:absolute;right:8px;bottom:8px;display:grid;gap:6px}#mz button{width:48px;font-size:20px}
-#mm{position:absolute;left:8px;bottom:8px;right:66px;display:flex;gap:6px}#mapw button{background:#0d1722e6}#mapw button[aria-pressed=true]{background:var(--ink)}
-.g{display:grid;grid-template-columns:30px 1fr;gap:2px 8px;width:100%;text-align:left;margin-bottom:6px;background:var(--pan);padding:10px 12px}.g i{grid-row:span 2;width:22px;height:22px;border:2px solid var(--dim);border-radius:50%;margin-top:1px}.g.done i{background:var(--ok);border-color:var(--ok)}.g:active{background:var(--btn);color:var(--ink)}.g ol{grid-column:2;margin:6px 0 2px;padding-left:18px;font-weight:550}.g .d{display:block}
-label{display:grid;grid-template-columns:1fr auto;padding:8px 2px}input[type=range]{grid-column:1/-1;width:100%;height:34px;accent-color:var(--hot);touch-action:none}
-#wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:var(--bg);font-size:18px;z-index:3}
-</style></head><body>
-<nav role="tablist"><button data-tab="ride">Ride</button><button data-tab="mapw" data-m="go">Map</button><button data-tab="tricks">Tricks</button><button data-tab="mapw" data-m="build">Build</button><button data-tab="tune">Tune</button><button data-tab="rep">Replay</button></nav>
-<main><section id="ride"><div class="p"><canvas id="bal"></canvas><div id="spd"><span id="sp">0</span> <small>km/h</small></div></div><div class="p" id="nums"></div><div class="p" id="coach"><b>Ready</b><span>Land a jump and I will tell you what went wrong or right.</span></div></section>
-<section id="mapw" hidden><canvas id="c"></canvas><div id="mt"></div><div id="mm"></div><div id="mz"><button data-z="1.5" aria-label="Zoom in">+</button><button data-z=".667" aria-label="Zoom out">−</button><button data-z="0" aria-label="Follow the rider">◎</button></div></section>
-<section id="tricks" hidden></section><section id="tune" hidden></section><section id="rep" hidden></section><div id="wait">Waiting for the game</div></main>
-<div class="act"><button data-c="reset">Respawn</button><button data-c="mark">Set marker</button><button data-c="cam">Camera</button><button data-c="pause" id="pz">Pause</button></div>
-<script src="deck.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fall Line map</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover" />
+    <style>
+      @font-face {
+        font-family: Text;
+        src: url(font.woff2) format("woff2");
+        font-weight: 400 700;
+      }
+      @font-face {
+        font-family: Wide;
+        src: url(wide.woff2) format("woff2");
+      }
+      :root {
+        --ink: #111214;
+        --red: #dc1f12;
+        --cut:
+          0.13em 0 #fff, 0.12em 0.05em #fff, 0.092em 0.092em #fff, 0.05em 0.12em #fff, 0 0.13em #fff, -0.05em 0.12em #fff,
+          -0.092em 0.092em #fff, -0.12em 0.05em #fff, -0.13em 0 #fff, -0.12em -0.05em #fff, -0.092em -0.092em #fff,
+          -0.05em -0.12em #fff, 0 -0.13em #fff, 0.05em -0.12em #fff, 0.092em -0.092em #fff, 0.12em -0.05em #fff;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #fff;
+        color: var(--ink);
+        font:
+          700 18px/1 Text,
+          sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: none;
+      }
+      body {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        border-radius: 0;
+        padding: 0;
+      }
+      #map {
+        position: relative;
+        overflow: hidden;
+      }
+      #c {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      h1 {
+        position: absolute;
+        left: 18px;
+        top: 18px;
+        margin: 0;
+        font: 400 25px/1 Wide;
+        letter-spacing: -0.02em;
+        text-shadow: var(--cut);
+        pointer-events: none;
+      }
+      #spots button {
+        position: absolute;
+        height: 46px;
+        padding: 0 7px;
+        transform: translate(-50%, -100%);
+        font-size: 15px;
+        white-space: nowrap;
+        text-shadow: var(--cut);
+      }
+      .cut :is(h1, #spots button) {
+        text-shadow: none;
+        -webkit-text-stroke: 0.26em #fff;
+        paint-order: stroke fill;
+      }
+      #spots button:active,
+      #act button:active {
+        color: var(--red);
+      }
+      #me,
+      #mk {
+        position: absolute;
+        left: 0;
+        top: 0;
+        pointer-events: none;
+        will-change: transform;
+      }
+      /* two skis, seen from above */
+      #me i {
+        position: absolute;
+        left: -9px;
+        top: -13px;
+        width: 18px;
+        height: 26px;
+        background: linear-gradient(90deg, #fff 2px, var(--red) 0 7px, #fff 0 11px, var(--red) 0 16px, #fff 0);
+        border: solid #fff;
+        border-width: 2px 0;
+      }
+      #me i + i {
+        display: none;
+      }
+      #me.down i {
+        width: 9px;
+        left: -4.5px;
+        background: linear-gradient(90deg, #fff 2px, var(--red) 0 7px, #fff 0);
+        transform: rotate(38deg);
+      }
+      #me.down i + i {
+        display: block;
+        transform: rotate(-38deg);
+      }
+      #mk {
+        margin: -26px 0 0 -4px;
+      }
+      #act {
+        position: relative;
+        display: flex;
+        justify-content: space-between;
+        padding: 0 12px;
+        border-top: 2px solid var(--ink);
+      }
+      #act button {
+        height: 62px;
+        padding: 0 10px;
+        flex: 0 1 auto;
+        white-space: nowrap;
+      }
+      #act .p {
+        width: 52px;
+        background: linear-gradient(90deg, var(--ink) 38%, #0000 0 62%, var(--ink) 0) center/22px 24px no-repeat;
+      }
+      #scrub {
+        position: relative;
+        padding: 0 22px;
+        background: #fff;
+        border-top: 2px solid var(--ink);
+      }
+      #scrub + #act {
+        border: 0;
+      }
+      #scrub div {
+        position: relative;
+        height: 56px;
+        touch-action: none;
+        background: linear-gradient(var(--ink), var(--ink)) 0 50%/100% 2px no-repeat;
+      }
+      #scrub i {
+        position: absolute;
+        top: 14px;
+        width: 20px;
+        height: 28px;
+        margin-left: -10px;
+        background: linear-gradient(90deg, var(--red) 38%, #fff 0 62%, var(--red) 0);
+      }
+      #wait {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        display: grid;
+        place-content: center;
+        background: #fff;
+      }
+      #wait svg {
+        width: 330px;
+      }
+    </style>
+    <script>
+      const v = /Chrome\/(\d+)/.exec(navigator.userAgent);
+      if (!v || +v[1] > 123) document.documentElement.className = "cut";
+    </script>
+  </head>
+  <body>
+    <div id="map">
+      <canvas id="c"></canvas>
+      <h1 id="pl"></h1>
+      <div id="spots"></div>
+      <svg id="mk" width="22" height="28" viewBox="0 0 22 28" hidden>
+        <path d="M4 27V2l15 6L4 14" fill="#dc1f12" stroke="#fff" stroke-width="7" stroke-linejoin="round" paint-order="stroke" />
+        <path d="M4 27V3" stroke="#111214" stroke-width="3" /><path d="M4 2l15 6L4 14Z" fill="#dc1f12" />
+      </svg>
+      <div id="me" hidden><i></i><i></i></div>
+    </div>
+    <footer>
+      <div id="scrub" hidden>
+        <div id="tl"><i></i></div>
+      </div>
+      <div id="act"></div>
+    </footer>
+    <div id="wait"><svg viewBox="0 28 3970 740" role="img" aria-label="Fall Line"><path d="M138 750V363H15V236H138Q142 132 216 80Q291 28 416 28Q494 28 580 48V165Q546 160 510 156Q475 153 446 153Q416 153 390 158Q364 164 348 180Q332 197 332 229V236H551V363H332V750ZM814 760Q709 760 644 720Q579 679 579 603Q579 541 627 498Q675 456 787 445L1002 424V419Q1002 349 895 349Q846 349 818 364Q791 378 781 410L586 396Q598 350 633 311Q668 272 733 248Q798 224 898 224Q1043 224 1120 275Q1196 326 1196 424V595Q1196 632 1196 657Q1197 682 1198 704Q1200 725 1203 750H1018L1014 706Q979 735 927 748Q875 760 814 760ZM776 599Q776 619 794 632Q813 644 856 644Q892 644 926 637Q959 630 980 613Q1002 596 1002 567V532L836 553Q808 557 792 567Q776 577 776 599ZM1283 750V40H1477V750ZM1569 750V40H1763V750ZM2015 750V40H2209V750ZM2303 170V30H2495V170ZM2301 750V236H2495V750ZM2587 750V236H2778V285Q2842 224 2966 224Q3007 224 3050 233Q3093 242 3129 264Q3165 287 3187 326Q3210 366 3210 426V750H3016V446Q3016 400 2984 380Q2952 359 2899 359Q2846 359 2814 380Q2782 400 2781 446V750ZM3631 762Q3528 762 3447 731Q3366 700 3319 640Q3273 580 3273 493Q3273 405 3317 345Q3361 285 3440 254Q3520 224 3625 224Q3736 224 3813 258Q3890 293 3927 362Q3965 430 3955 531H3468Q3473 573 3512 602Q3552 631 3631 631Q3701 631 3731 615Q3762 599 3776 573L3953 592Q3931 675 3844 718Q3757 762 3631 762ZM3627 345Q3552 345 3514 370Q3477 396 3469 432H3778Q3772 390 3734 368Q3697 345 3627 345Z" fill="#111214" /></svg></div>
+    <script src="deck.js"></script>
+  </body>
+</html>
