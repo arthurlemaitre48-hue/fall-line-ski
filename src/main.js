@@ -5,7 +5,8 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { LightPass } from "./post.js";
 import { World, U, initTextures, loadTex, softShadows, fx, vn } from "./world.js";
-import { Skier, FITS, COL, PARTS, loadRider, skyMat, Spray, snowfall, Track } from "./skier.js";
+import { Skier, FITS, COL, PARTS, loadRider } from "./skier.js";
+import { skyMat, skyOf, setDome, Spray, snowfall, Track } from "./snow.js";
 import { Input, Link, Sound, Native } from "./io.js";
 import { Pacer, Governor, ladder } from "./pace.js";
 import { GpuTimer, setupComposer, splitDepth, prewarm, guard, facts, gpuName, guess } from "./device.js";
@@ -37,155 +38,60 @@ import { Ragdoll } from "./ragdoll.js";
 import { Motion } from "./motion.js";
 import { PARKS } from "./parks.js";
 import { Rig, VIEWS, Film, plan, beside } from "./camera.js";
+// three skies, each measured from one photograph: ambient, horizon and fog colours come with it (tools/sky.py)
+// el/az: where the sun stands over the park. sun, si: its colour and strength
 const SKY = {
   day: {
-    n: "Midday",
-    el: 36,
-    az: -38,
-    sun: [1, 0.95, 0.86],
-    si: 4.7,
-    z: [0.018, 0.13, 0.47],
-    m: [0.09, 0.36, 0.74],
-    h: [0.5, 0.75, 0.92],
-    c: [1.05, 1.05, 1.08],
-    s: [1, 0.88, 0.66],
-    env: 0.72,
-    fog: 1 / 17000,
-    fs: [0.95, 0.92, 0.85],
-    cl: 0.5,
-    snow: 0,
-    ex: 0.74,
-    vol: 0.00005,
-    night: 0,
-    wind: 0.35,
-  },
-  teal: {
-    n: "Morning",
-    el: 25,
-    az: -58,
-    sun: [1, 0.8, 0.6],
-    si: 5.8,
-    z: [0.018, 0.14, 0.36],
-    m: [0.13, 0.42, 0.62],
-    h: [0.86, 0.72, 0.62],
-    c: [1.15, 0.8, 0.7],
-    s: [1, 0.66, 0.4],
-    env: 0.72,
-    fog: 1 / 16000,
-    fs: [1.05, 0.74, 0.52],
-    cl: 0.56,
-    snow: 0,
-    ex: 0.96,
-    vol: 0.00011,
+    n: "Clear day",
+    ...skyOf("day"),
+    el: 20,
+    az: -44,
+    sun: [1, 0.78, 0.58],
+    si: 5,
+    amb: 1,
+    env: 1,
+    fog: 1 / 15000,
+    sea: 1 / 2400,
+    ex: 0.8,
     night: 0,
     wind: 0.3,
+    snow: 0,
   },
   sunset: {
-    n: "Sunset",
+    n: "Golden evening",
+    ...skyOf("gold"),
     el: 11,
-    az: 14,
-    sun: [1, 0.6, 0.38],
-    si: 6.0,
-    z: [0.035, 0.075, 0.25],
-    m: [0.26, 0.24, 0.44],
-    h: [1.05, 0.52, 0.36],
-    c: [1.3, 0.66, 0.52],
-    s: [1, 0.5, 0.24],
-    env: 0.76,
-    fog: 1 / 13000,
-    fs: [1.1, 0.5, 0.3],
-    cl: 0.58,
-    snow: 0,
-    ex: 0.92,
-    vol: 0.00009,
+    az: 20,
+    sun: [1, 0.5, 0.3],
+    si: 4.4,
+    amb: 1,
+    env: 1,
+    fog: 1 / 11000,
+    sea: 1 / 2000,
+    ex: 0.82,
     night: 0,
-    wind: 0.3,
-  },
-  violet: {
-    n: "Dusk",
-    el: 24,
-    az: -105,
-    sun: [1, 0.62, 0.46],
-    si: 5.8,
-    z: [0.06, 0.11, 0.29],
-    m: [0.3, 0.33, 0.5],
-    h: [0.95, 0.62, 0.6],
-    c: [0.92, 0.74, 0.86],
-    s: [0.95, 0.52, 0.42],
-    env: 0.82,
-    fog: 1 / 16000,
-    fs: [0.95, 0.52, 0.55],
-    cl: 0.54,
+    wind: 0.25,
     snow: 0,
-    ex: 1.12,
-    vol: 0.0001,
-    night: 0,
-    wind: 0.3,
-  },
-  haze: {
-    n: "Pink haze",
-    el: 14,
-    az: 6,
-    sun: [1, 0.6, 0.5],
-    si: 3.4,
-    z: [0.82, 0.42, 0.48],
-    m: [0.95, 0.46, 0.52],
-    h: [1.02, 0.52, 0.55],
-    c: [1.05, 0.6, 0.62],
-    s: [1, 0.5, 0.4],
-    env: 0.85,
-    fog: 1 / 520,
-    fs: [1.3, 0.72, 0.62],
-    cl: 0.2,
-    snow: 0,
-    ex: 0.98,
-    vol: 0.0006,
-    night: 0,
-    wind: 0.6,
   },
   night: {
     n: "Night",
-    el: 40,
-    az: 30,
-    sun: [0.5, 0.66, 1],
-    si: 0.85,
-    z: [0.004, 0.007, 0.03],
-    m: [0.007, 0.012, 0.045],
-    h: [0.016, 0.026, 0.075],
-    c: [0.05, 0.06, 0.11],
-    s: [0.08, 0.11, 0.2],
-    env: 0.8,
+    ...skyOf("night"),
+    el: 38,
+    az: 34,
+    sun: [0.52, 0.68, 1],
+    si: 0.05,
+    amb: 1,
+    env: 1,
     fog: 1 / 9000,
-    fs: [0.03, 0.05, 0.1],
-    cl: 0.36,
-    snow: 0,
-    ex: 1.7,
-    vol: 0.0003,
+    sea: 1 / 2400,
+    ex: 3.4,
     night: 1,
-    wind: 0.25,
-  },
-  storm: {
-    n: "Snowfall",
-    el: 40,
-    az: 20,
-    sun: [0.86, 0.92, 1],
-    si: 1.05,
-    z: [0.42, 0.48, 0.55],
-    m: [0.5, 0.56, 0.63],
-    h: [0.62, 0.68, 0.75],
-    c: [0.7, 0.75, 0.8],
-    s: [0.4, 0.4, 0.4],
-    env: 1.25,
-    fog: 1 / 520,
-    fs: [0.7, 0.75, 0.8],
-    cl: 0.98,
-    snow: 1,
-    ex: 0.92,
-    vol: 0.0011,
-    night: 0,
-    wind: 1.6,
+    wind: 0.2,
+    snow: 0,
   },
 };
+// names saved by older versions
+const OLD = { teal: "day", violet: "sunset", haze: "sunset", storm: "day" };
 const QS = {
   low: {
     hp: 720,
@@ -219,7 +125,7 @@ const QS = {
     farn: 320,
     gi: 256,
     sh2: 1024,
-    L: { ao: 6, vol: 7, ssr: 0 },
+    L: { ao: 6 },
     npc: 3,
     soft: 0,
   },
@@ -237,7 +143,7 @@ const QS = {
     farn: 512,
     gi: 384,
     sh2: 2048,
-    L: { ao: 12, vol: 14, ssr: 20, hq: 1 },
+    L: { ao: 12, hq: 1 },
     npc: 5,
     soft: 16,
   },
@@ -255,7 +161,7 @@ const QS = {
     farn: 640,
     gi: 512,
     sh2: 4096,
-    L: { ao: 20, vol: 26, ssr: 34, hq: 1 },
+    L: { ao: 18, hq: 1 },
     npc: 6,
     soft: 20,
   },
@@ -319,7 +225,7 @@ const skm = skyMat(),
 dome.frustumCulled = false;
 dome.renderOrder = 5;
 scene.add(dome);
-const snowp = snowfall(mob ? 2200 : 5000);
+const snowp = snowfall(1400);
 scene.add(snowp);
 const world = new World(scene, Q);
 world.initTrees(R);
@@ -345,32 +251,26 @@ if (Q.L) {
   lp.lights = [sun, sun2];
   comp.addPass(lp);
 }
-const bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.22, 0.55, 1.15);
+const bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.16, 0.5, 1);
 bloom.enabled = !!Q.bloom;
 comp.addPass(bloom);
 const fin = new ShaderPass({
   uniforms: {
     tDiffuse: { value: null },
     uEx: { value: 1 },
-    uSp: { value: 0 },
-    uSunP: { value: new T.Vector3() },
-    uSunC: { value: new T.Color() },
     uT: { value: 0 },
-    uA: { value: 1 },
-    uN: { value: 0 },
     uFl: { value: 0 },
     uPx: { value: new T.Vector2(0.001, 0.001) },
     uShp: { value: 0.5 },
   },
   vertexShader: "varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}",
-  fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse;uniform float uEx,uSp,uT,uA,uN,uFl,uShp;uniform vec2 uPx;uniform vec3 uSunP,uSunC;
-vec3 aces(vec3 x){const mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);x=a*x;x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.4329510)+.238081);return clamp(b*x,0.,1.);}
-void main(){vec2 d=u-.5;float r2=dot(d,d);vec3 c=texture2D(tDiffuse,u).rgb;
-{vec3 a=texture2D(tDiffuse,u+vec2(uPx.x,0.)).rgb,b=texture2D(tDiffuse,u-vec2(uPx.x,0.)).rgb,e=texture2D(tDiffuse,u+vec2(0.,uPx.y)).rgb,f=texture2D(tDiffuse,u-vec2(0.,uPx.y)).rgb;vec3 lo=min(c,min(min(a,b),min(e,f))),hi=max(c,max(max(a,b),max(e,f)));c=clamp(c+(c-(a+b+e+f)*.25)*uShp,lo*.92,hi*1.08);}
-if(uSp>.01){float k=uSp*smoothstep(.09,.5,r2)*.024;for(int i=1;i<6;i++)c+=texture2D(tDiffuse,u-d*k*float(i)).rgb;c/=6.;}
-if(uSunP.z>0.){vec2 s=uSunP.xy-u;vec3 g=vec3(0.);float n=fract(sin(dot(u,vec2(12.9898,78.233))+uT)*43758.5);for(int i=0;i<10;i++){vec3 q=texture2D(tDiffuse,clamp(u+s*(float(i)+n)/10.*.85,0.,1.)).rgb;g+=max(min(q,vec3(9.))-1.6,0.)*(1.-float(i)*.06);}vec2 a=s*vec2(uA,1.);c+=g*.028*uSunC*exp(-dot(a,a)*2.2)*uSunP.z;}
-if(uSunP.z>0.&&uSunP.x>0.&&uSunP.x<1.&&uSunP.y>0.&&uSunP.y<1.){float vis=smoothstep(2.5,8.,dot(texture2D(tDiffuse,uSunP.xy).rgb,vec3(.33)));vec2 q=(u-uSunP.xy)*vec2(uA,1.);float rr=length(q),an=atan(q.y,q.x);float st=pow(abs(cos(an*3.+.4)),60.)*exp(-rr*9.)+pow(abs(cos(an*7.+1.)),90.)*exp(-rr*16.)*.7;c+=uSunC*vis*(st*2.2+exp(-rr*26.)*1.6);}
-c*=uEx;c=aces(c);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.14);c=mix(c,c*c*(3.-2.*c),.42);c=mix(c*vec3(.95,.99,1.06),c*vec3(1.03,1.005,.965),smoothstep(.15,.85,l));c*=1.-r2*.42;c=pow(max(c,0.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23))+uT)*43758.5)-.5)/170.;gl_FragColor=vec4(c+uFl,1.);}`,
+  // calm: a light unsharp mask for the upscale, one tone curve, a trace of dither. Nothing else
+  fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse;uniform float uEx,uT,uFl,uShp;uniform vec2 uPx;
+void main(){vec3 c=texture2D(tDiffuse,u).rgb,a=texture2D(tDiffuse,u+vec2(uPx.x,0.)).rgb,b=texture2D(tDiffuse,u-vec2(uPx.x,0.)).rgb,e=texture2D(tDiffuse,u+vec2(0.,uPx.y)).rgb,f=texture2D(tDiffuse,u-vec2(0.,uPx.y)).rgb;
+vec3 lo=min(c,min(min(a,b),min(e,f))),hi=max(c,max(max(a,b),max(e,f)));c=clamp(c+(c-(a+b+e+f)*.25)*uShp,lo,hi)*uEx;
+float l=dot(c,vec3(.2126,.7152,.0722));vec3 p=c*(1.+c*.10)/(1.+c),q=c*(1.+l*.10)/(1.+l);c=mix(q,p,smoothstep(.0,1.6,l)*.75+.25);
+c=pow(max(c,0.),vec3(1.10));l=dot(c,vec3(.2126,.7152,.0722));c=max(mix(vec3(l),c,1.08),0.);c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
+c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23))+uT)*43758.5)-.5)/220.;gl_FragColor=vec4(c+uFl,1.);}`,
 });
 comp.addPass(fin);
 setupComposer(comp, R);
@@ -398,9 +298,8 @@ function resize() {
   cam.aspect = w / h;
   cam.updateProjectionMatrix();
   spray.m.material.uniforms.uH.value = snowp.material.uniforms.uH.value = h * p;
-  fin.uniforms.uA.value = w / h;
   fin.uniforms.uPx.value.set(1 / (w * p), 1 / (h * p));
-  fin.uniforms.uShp.value = lerp(0.85, 0.45, cl((p / pc - 0.6) / 0.4));
+  fin.uniforms.uShp.value = lerp(0.45, 0.12, cl((p / pc - 0.6) / 0.4));
 }
 addEventListener("resize", () => {
   px = null;
@@ -441,13 +340,13 @@ for (const k in SKY) SKY[k].k = k;
 const DC = { h: 16.6, last: 0, ev: 0, busy: false, w: null, sun: null },
   DK = [
     [0, "night"],
-    [4.9, "night"],
-    [6.1, "teal"],
-    [8.6, "day"],
-    [15.8, "day"],
-    [17.9, "sunset"],
-    [19.0, "violet"],
-    [20.3, "night"],
+    [5, "night"],
+    [6.4, "sunset"],
+    [8.4, "day"],
+    [15.6, "day"],
+    [17.6, "sunset"],
+    [18.8, "sunset"],
+    [20.2, "night"],
     [24, "night"],
   ];
 function mixSky(h) {
@@ -470,12 +369,17 @@ function mixSky(h) {
   o.el = Math.max(2.5, (day ? 43 : 46) * Math.sin(Math.PI * u));
   o.az = day ? lerp(-98, 64, u) : lerp(-60, 70, u);
   o.sun = day ? o.sun : SKY.night.sun;
-  o.si = (day ? lerp(5.2, 4.2, cl(o.el / 30)) : 0.85) * edge * edge * (3 - 2 * edge);
+  o.si = (day ? 4.3 : SKY.night.si) * edge * edge * (3 - 2 * edge);
   o.night = day ? cl(1 - (o.el - 1) / 9) * 0.6 * (h > 12 || h < 7 ? 1 : 0) : 1;
+  o.t0 = A.t0;
+  o.t1 = B.t0;
+  o.tk = k;
   o.k = "cycle";
   return o;
 }
 function applySky(k) {
+  k = OLD[k] || k;
+  if (k != "cycle" && !SKY[k]) k = "day";
   S.sky = k;
   store.set("sky", k);
   if (k == "cycle") {
@@ -531,49 +435,35 @@ function bakeInit() {
 function setSky(s, k, full) {
   SN = s;
   const e = (s.el * Math.PI) / 180,
-    a = (s.az * Math.PI) / 180 + Math.PI;
+    a = (s.az * Math.PI) / 180 + Math.PI,
+    si = s.si * s.sun[1];
   U.uSun.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)).normalize();
   sun.color.setRGB(...s.sun);
   sun.intensity = s.si;
   U.uSunCol.value.setRGB(...s.sun).multiplyScalar(s.si / 4);
-  U.uFogSun.value.setRGB(...s.fs);
+  setDome(skm, s, s.amb);
+  // light coming back off the snow: what the sun and the sky put on it, less what it swallows
+  const h = U.uSH.value,
+    up = (i) => h[0].getComponent(i) * 0.886 + h[1].getComponent(i) * 1.023;
+  U.uGnd.value.setRGB(...s.sun.map((c, i) => 0.5 * (c * s.si * Math.sin(e) + up(i))));
+  const hs = s.hs.map((c, i) => Math.min(c, 1.2 + s.hz[i]));
+  U.uFogSun.value.setRGB(...hs);
+  scene.fog.color.setRGB(...s.hz);
+  scene.fog.density = s.fog;
+  U.uSea.value.set(world.sea ?? -1e4, s.sea);
   U.uNight.value = s.night;
   U.uWind.value = s.wind;
-  U.uCloud.value = k == "day" ? 0.5 : k == "storm" || k == "haze" ? 0 : 0.35;
+  U.uCloud.value = 0;
   setNight(k == "cycle" ? Math.max(0.001, s.night) : s.night);
-  scene.fog.color.setRGB(...s.h);
-  scene.fog.density = s.fog;
-  const u = skm.uniforms;
-  u.cZ.value.setRGB(...s.z);
-  u.cM.value.setRGB(...s.m);
-  u.cC.value.setRGB(...s.c);
-  u.cH.value.setRGB(...s.h);
-  u.cS.value.setRGB(...s.s);
-  u.uCl.value = s.cl;
-  u.uStar.value = s.night;
-  u.uDisc.value = 0;
+  skm.uniforms.fogColor.value.copy(scene.fog.color);
+  skm.uniforms.uDisc.value = si > 0.5 ? 1 : 0.02;
   fin.uniforms.uEx.value = s.ex;
-  fin.uniforms.uSunC.value.setRGB(...s.s).multiplyScalar(k == "storm" ? 0 : k == "sunset" ? 0.22 : lp ? 0.5 : 1);
-  if (lp) {
-    lp.a.uniforms.uDen.value = s.vol;
-    lp.a.uniforms.uVC.value.setRGB(...s.sun).multiplyScalar(s.si);
-    lp.b.uniforms.uK.value = k == "storm" ? 0.2 : 1;
-  }
+  bloom.enabled = !!Q.bloom && s.night > 0.4;
   if (full) s2at.x = 1e9;
-  spray.m.material.uniforms.uAmb.value
-    .setRGB(...s.h)
-    .multiplyScalar(0.7)
-    .addScalar(s.night ? 0.02 : 0.12);
-  snowp.visible = true;
-  snowp.material.uniforms.uA.value = s.snow ? 1 : 0.1;
-  snowp.material.uniforms.uCol.value.setRGB(...s.h).multiplyScalar(1.35);
-  u.uDisc.value = k == "storm" ? 0 : 1;
-  for (const [t] of [[trL], [trR]])
-    t.m.material.uniforms.uD.value.setRGB(
-      s.h[0] * 0.42 + s.m[0] * 0.25,
-      s.h[1] * 0.46 + s.m[1] * 0.3,
-      s.h[2] * 0.5 + s.m[2] * 0.4,
-    );
+  spray.m.material.uniforms.uAmb.value.setRGB(up(0), up(1), up(2)).multiplyScalar(0.27);
+  snowp.visible = s.snow > 0 || s.night > 0.4;
+  snowp.material.uniforms.uA.value = s.snow ? 1 : 0.3;
+  snowp.material.uniforms.uCol.value.setRGB(...s.hz).multiplyScalar(s.night ? 2.5 : 1.1);
   if (full) {
     envSky();
     if (world.H) world.bakeSun(U.uSun.value);
@@ -581,21 +471,22 @@ function setSky(s, k, full) {
 }
 function envSky() {
   const s = SN,
-    u = skm.uniforms;
+    u = skm.uniforms,
+    d = u.uDisc.value;
   u.uDisc.value = 0;
-  const es = new T.Scene(),
-    d2 = new T.Mesh(dome.geometry, skm);
-  es.add(d2);
-  const gc = new T.Color(...s.h).lerp(new T.Color(...s.sun), 0.25).multiplyScalar(s.night ? 0.7 : 0.62);
-  const fl = new T.Mesh(new T.CircleGeometry(90, 32).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: gc }));
+  const es = new T.Scene();
+  es.add(new T.Mesh(dome.geometry, skm));
+  const fl = new T.Mesh(
+    new T.CircleGeometry(90, 32).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ color: U.uGnd.value.clone().multiplyScalar(0.5) }),
+  );
   fl.position.y = -6;
   es.add(fl);
   env?.dispose();
   env = pm.fromScene(es, 0.02, 0.1, 200);
   scene.environment = env.texture;
   scene.environmentIntensity = s.env;
-  u.uDisc.value = 1;
-  u.uDisc.value = s.k == "storm" ? 0 : 1;
+  u.uDisc.value = d;
 }
 // ---------- tweak menu ----------
 // name, default, min, max, step. Multipliers, except gravity (m/s2) and balance help (0 to 1).
@@ -1889,7 +1780,7 @@ function effects(dt) {
       s = V(1, 0, 0).applyQuaternion(P.rot),
       pi = world.piste(P.pos.x, P.pos.z);
     ta += sp * dt;
-    if (ta > 0.28) {
+    if (ta > 0.24) {
       ta = 0;
       const w = (sk.bd ? 0.09 : 0.055) + Math.min(0.1, P.slip * 0.012) + (1 - pi) * 0.07,
         al = 0.65 + 0.35 * (1 - pi) + P.slip * 0.03;
@@ -1905,26 +1796,9 @@ function effects(dt) {
       }
     }
     const k =
-      (P.slip * 0.3 + (P.stop || 0) * sp * 0.5 + Math.abs(P.press) * sp * 0.1 + (1 - pi) * sp * 0.15) * Math.min(1, sp / 7);
-    let n = k * dt * 44;
-    n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
-    const dir = (P.tilt || 0) > 0.08 ? 1 : (P.tilt || 0) < -0.08 ? -1 : 0;
-    for (let i = 0; i < Math.min(n, 14); i++) {
-      const b = Math.random() - 0.55,
-        d = dir || (Math.random() < 0.5 ? 1 : -1),
-        sd = 0.2 * (Math.random() < 0.5 ? 1 : -1),
-        pw = Math.random();
-      spray.emit(
-        P.pos.x + f.x * b * 1.3 + s.x * sd,
-        P.pos.y + 0.03,
-        P.pos.z + f.z * b * 1.3 + s.z * sd,
-        P.vel.x * (0.35 + pw * 0.4) + s.x * d * sp * 0.24 * pw,
-        P.vel.y * 0.4 + 0.5 + pw * Math.min(sp * 0.17, 3.2),
-        P.vel.z * (0.35 + pw * 0.4) + s.z * d * sp * 0.24 * pw,
-        0.35 + Math.random() * 0.75,
-        Math.random() < 0.5 ? 0.02 + Math.random() * 0.03 : 0.16 + Math.random() * 0.26,
-      );
-    }
+        (P.slip * 0.3 + (P.stop || 0) * sp * 0.5 + Math.abs(P.press) * sp * 0.1 + (1 - pi) * sp * 0.15) * Math.min(1, sp / 7),
+      dir = (P.tilt || 0) > 0.08 ? 1 : (P.tilt || 0) < -0.08 ? -1 : 0;
+    spray.sheet(P, f, s, sp, k, dir, dt);
   } else if (ta < 9) {
     for (const t of [trL, trR]) t.add(P.pos.x, P.pos.y, P.pos.z, 0, 0, 0, 0.05, 0);
     ta = 10;
@@ -3415,11 +3289,7 @@ function tick(dt, t) {
   }
   snowp.material.uniforms.uC.value.copy(cam.position);
   cam.updateMatrixWorld();
-  const sv = cam.position.clone().addScaledVector(U.uSun.value, 1e4).project(cam),
-    fc2 = V(0, 0, -1).applyQuaternion(cam.quaternion).dot(U.uSun.value);
-  fin.uniforms.uSunP.value.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5, fc2 > 0 ? cl(fc2 * 2) : 0);
   fin.uniforms.uT.value = t % 10;
-  fin.uniforms.uSp.value = 0;
   if (nT > 0 && (nT -= dt) <= 0) $("note").className = "";
 }
 // handhelds with built-in controls never show touch buttons

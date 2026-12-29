@@ -1,7 +1,8 @@
 // Forest and rock, from scanned sources (see web/CREDITS.txt). Trees have three levels: branch cards near the
 // rider, fewer cards further out, and sixteen-view impostors with normals for the rest of the valley.
 import * as T from "three";
-import { U, fx, vn, rnd, snowMat } from "./world.js";
+import { U, fx, vn, rnd } from "./world.js";
+import { snowMat } from "./snow.js";
 const cl = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x),
   ss = (a, b, x) => {
     x = cl((x - a) / (b - a));
@@ -118,7 +119,7 @@ export const NATURE = {
           "vW=(modelMatrix*vec4(transformed,1.)).xyz;",
           "vW=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;",
         );
-        s.fragmentShader = s.fragmentShader.replace("piste=1.;m.g=0.;", "piste=0.;m.g=0.;");
+        s.fragmentShader = s.fragmentShader.replace("piste=1.;m.b=0.;", "piste=0.;m.b=0.;");
       });
       this.wells = new T.InstancedMesh(g, mt, 90);
       this.wells.receiveShadow = true;

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { snowMat, loadSurfaces, paintWear } from "./snow.js";
 import { NATURE } from "./nature.js";
 import { BUILT } from "./built.js";
 import { setupJump, setupBank, bankAt, jumpAt, hill } from "./shape.js";
@@ -19,9 +20,17 @@ export const U = {
   uNight: { value: 0 },
   uCloud: { value: 0.4 },
   uNear: { value: 70 },
-  uRkD: { value: null },
-  uRkN: { value: null },
-  uSnN: { value: null },
+  uSea: { value: new T.Vector2(0, 0) }, // cloud sea: level, density
+  uRA: { value: null }, // cliff, ledges
+  uRB: { value: null }, // fractured rock
+  uSA: { value: null }, // settled snow
+  uSW: { value: null }, // wind-packed snow
+  uSC: { value: null }, // chopped snow with old tracks
+  uCo: { value: null }, // one groomer pass
+  uSH: { value: Array.from({ length: 9 }, () => new T.Vector3()) },
+  uSR: { value: new T.Vector3(-1, 0, 0) },
+  uSF: { value: new T.Vector3(0, 0, 1) },
+  uGnd: { value: new T.Color() },
   uRid: { value: new T.Vector3() },
   uWind: { value: 0.3 },
 };
@@ -29,10 +38,10 @@ const SC = T.ShaderChunk;
 SC.fog_pars_vertex = "#ifdef USE_FOG\nvarying vec3 vFogV;\n#endif";
 SC.fog_vertex = "#ifdef USE_FOG\nvFogV=mvPosition.xyz*mat3(viewMatrix);\n#endif";
 SC.fog_pars_fragment =
-  "#ifdef USE_FOG\nuniform vec3 fogColor;uniform float fogDensity;varying vec3 vFogV;uniform vec3 uSun;uniform vec3 uFogSun;\n#endif";
+  "#ifdef USE_FOG\nuniform vec3 fogColor;uniform float fogDensity;varying vec3 vFogV;uniform vec3 uSun;uniform vec3 uFogSun;uniform vec2 uSea;\n#endif";
 SC.fog_fragment = `#ifdef USE_FOG
-{float fd=length(vFogV);vec3 fv=vFogV/fd;float hf=clamp(1.-fv.y*1.5,.35,1.4);
-float ff=1.-exp(-pow(fd*fogDensity*hf,1.15));
+{float fd=length(vFogV);vec3 fv=vFogV/fd;float a=cameraPosition.y-uSea.x,b=a+vFogV.y,k=clamp(-min(a,b)/max(abs(a-b),.01),0.,1.);
+float ff=1.-exp(-fd*fogDensity*clamp(1.-fv.y*1.2,.4,1.3)-fd*k*uSea.y);
 gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fogColor,uFogSun,.75*pow(max(dot(fv,uSun),0.),6.)),ff);}
 #endif`;
 // two shadow cascades: crisp near the rider, wide for the forest around
@@ -42,21 +51,25 @@ SC.lights_fragment_begin = SC.lights_fragment_begin.replace(
  #if UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 1
  if(receiveShadow){vec3 s0=vDirectionalShadowCoord[0].xyz/vDirectionalShadowCoord[0].w;vec2 e0=abs(s0.xy-.5);float k0=smoothstep(.42,.49,max(e0.x,e0.y));float a0=1.,a1=1.;
  if(k0<1.)a0=getShadow(directionalShadowMap[0],directionalLightShadow.shadowMapSize,directionalLightShadow.shadowIntensity,directionalLightShadow.shadowBias,directionalLightShadow.shadowRadius,vDirectionalShadowCoord[0]);
- if(k0>0.)a1=getShadow(directionalShadowMap[1],directionalLightShadows[1].shadowMapSize,1.,directionalLightShadows[1].shadowBias,directionalLightShadows[1].shadowRadius,vDirectionalShadowCoord[1]);
+ if(k0>0.)a1=shadow4(directionalShadowMap[1],directionalLightShadows[1].shadowMapSize,directionalLightShadows[1].shadowBias,vDirectionalShadowCoord[1]);
  directLight.color*=mix(a0,a1,k0);}
+ #ifdef SNOWBAKE
+ directLight.color*=gBake;
+ #endif
  #endif
 `,
 );
-// alpha of opaque surfaces carries reflectivity for the screen-space reflection pass
+SC.shadowmap_pars_fragment = SC.shadowmap_pars_fragment.replace(
+  /#endif\s*$/,
+  `
+float shadow4(sampler2D m,vec2 ms,float bias,vec4 c){vec3 s=c.xyz/c.w;s.z+=bias;if(s.z>1.||s.x<0.||s.y<0.||s.x>1.||s.y>1.)return 1.;vec2 q=s.xy*ms-.5,f=fract(q);q=(floor(q)+.5)/ms;vec2 e=vec2(1./ms.x,0.);
+return mix(mix(step(s.z,unpackRGBAToDepth(texture2D(m,q))),step(s.z,unpackRGBAToDepth(texture2D(m,q+e.xy))),f.x),mix(step(s.z,unpackRGBAToDepth(texture2D(m,q+e.yx))),step(s.z,unpackRGBAToDepth(texture2D(m,q+e.xx))),f.x),f.y);}
+#endif`,
+);
 export function fx(m, fn) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     fn && fn(s);
-    if (m.isMeshStandardMaterial && !m.alphaToCoverage)
-      s.fragmentShader = s.fragmentShader.replace(
-        "#include <dithering_fragment>",
-        "#include <dithering_fragment>\n{float rs=1.-roughnessFactor;gl_FragColor.a=clamp(rs*rs*mix(.55,1.,metalnessFactor)*smoothstep(.55,.3,roughnessFactor),0.,1.);}",
-      );
   };
   m.customProgramCacheKey = () => (fn ? fn.toString() : "") + JSON.stringify(m.defines || {});
   return m;
@@ -126,17 +139,7 @@ function dtex(d, n, srgb) {
   t.needsUpdate = true;
   return t;
 }
-export async function loadTex() {
-  const L = new T.TextureLoader(),
-    g = async (n, srgb) => {
-      const t = await L.loadAsync("tex/" + n);
-      t.wrapS = t.wrapT = T.RepeatWrapping;
-      t.anisotropy = 8;
-      t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
-      return t;
-    };
-  [U.uRkD.value, U.uRkN.value, U.uSnN.value] = await Promise.all([g("rock_d.webp", 1), g("rock_n.webp"), g("snow_n.webp")]);
-}
+export const loadTex = loadSurfaces;
 // contact-hardening sun shadows: sharp at the boots, soft far from the caster
 export function softShadows(n) {
   if (!n) return;
@@ -177,137 +180,6 @@ export function initTextures() {
   U.uNoise.value = dtex(d, n);
   U.uBump.value = dtex(e, n);
 }
-// ---------- snow material ----------
-const snowPatch = (s) => {
-  s.vertexShader = s.vertexShader
-    .replace(
-      "#include <common>",
-      "#include <common>\nvarying vec3 vW;\n#ifdef KICK\nattribute float dye;varying float vDye;\n#endif",
-    )
-    .replace(
-      "#include <project_vertex>",
-      "#include <project_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;\n#ifdef KICK\nvDye=dye;\n#endif",
-    );
-  s.fragmentShader = s.fragmentShader
-    .replace(
-      "#include <common>",
-      `#include <common>
-varying vec3 vW;uniform sampler2D uMask,uNrm,uNrmF,uNoise,uBump;uniform float uS,uTreeY,uTime,uNight;uniform vec3 uSunCol;
-#ifdef KICK
-varying float vDye;
-#endif
-float gSt=0.;float gBake,gGl,gSky,gBo,gAO;uniform sampler2D uRkD,uRkN,uSnN;uniform float uCloud,uFS;
-vec3 h33(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
-`,
-    )
-    .replace(
-      "#include <normal_fragment_maps>",
-      `#include <normal_fragment_maps>
-{
- gSky=1.;gBo=0.;gAO=1.;vec3 toC=cameraPosition-vW;float ds=length(toC);vec3 V=toC/ds;
- vec3 wn=normalize((vec4(normal,0.)*viewMatrix).xyz);vec4 m=vec4(0.,0.,0.,1.);
- #ifndef FAR
- vec2 uv=vW.xz/uS+.5;m=texture2D(uMask,uv);
- vec4 nq=texture2D(uNrm,uv);vec3 bn=vec3(nq.x*2.-1.,0.,nq.z*2.-1.);bn.y=sqrt(max(1.-dot(bn,bn),.02));gSky=nq.a;gBo=nq.y;
- #if !defined(KICK)&&!defined(BLD)
- wn=normalize(mix(wn,bn,smoothstep(90.,420.,ds)*.9));
- #endif
- #else
- wn=normalize(texture2D(uNrmF,vW.xz/uFS+.5).xyz*2.-1.);vec3 bn=wn;
- #endif
- float piste=smoothstep(.25,.6,m.r);
- #ifdef KICK
- piste=1.;m.g=0.;
- #endif
- #ifdef BLD
- piste=0.;m.g=0.;bn=wn;
- #endif
- vec4 n1=texture2D(uNoise,vW.xz*.013),n2=texture2D(uNoise,vW.xz*.11),n3=texture2D(uNoise,vW.xz*.0011);
- vec2 b1=texture2D(uBump,vW.xz*.045).xy-.5,b2=texture2D(uBump,vW.xz*.31+n1.xy).xy-.5,b3=(texture2D(uSnN,vW.xz*.83).xy-.5)*1.5+(texture2D(uSnN,vW.xz*.171).xy-.5)*.8;
- float nr=1.-smoothstep(10.,70.,ds),md=1.-smoothstep(60.,500.,ds);
- vec2 bump=(b1*.55*md+b2*.30*nr)*(1.-piste*.85)+b3*.34*nr*(1.-piste*.35);
- // groomed corduroy, laid in passes along the fall line
- float an=atan(bn.x,bn.z+1e-5);an=floor(an/.3927+.5)*.3927;vec2 ac=vec2(cos(an),-sin(an));
- float cx=dot(vW.xz,ac),fw=fwidth(cx)*82.;float cd=(1.-smoothstep(1.2,3.2,fw))*piste*(.55+.45*smoothstep(.3,.6,n2.x));
- bump+=ac*sin(cx*82.)*.17*clamp(uSun.y*1.7,.42,1.)*cd*(1.-smoothstep(6.,34.,ds)*.6);
- {float tk=0.;vec2 td=vec2(0.);for(int i=0;i<3;i++){float a=float(i)*.31-.31;vec2 d=vec2(cos(a),sin(a));float q=dot(vW.xz,d)+(texture2D(uNoise,vW.xz*.0042+float(i)*.31).x-.5)*13.;float f=abs(fract(q/(7.3+float(i)*2.9))-.5)*(7.3+float(i)*2.9);float g=smoothstep(.15,.02,abs(f-.11));tk+=g;td+=d*g*sign(f-.11);}bump+=td*.20*nr*piste;bump*=1.-min(tk,1.)*.35*piste*nr;}bump+=(texture2D(uBump,vec2(vW.x*.021+n1.x*.12,vW.z*.052)).xy-.5)*.55*md*(1.-piste*.72);bump+=(texture2D(uBump,vW.xz*.12).xy-.5)*.85*(1.-piste)*(1.-smoothstep(30.,140.,ds));
- float seam=smoothstep(.06,.0,abs(fract(cx/5.2)-.5)*5.2)*piste*(1.-smoothstep(30.,160.,ds));bump+=ac*seam*.25;
- // rock on steep faces
- float st=wn.y+(n1.x-.5)*.16+(n2.y-.5)*.08+(n3.x-.5)*.06;
- {vec2 sd=normalize(bn.xz+1e-4);float ca=dot(vW.xz,vec2(-sd.y,sd.x));float g1=texture2D(uNoise,vec2(ca*.0135,vW.y*.0021)).x,g2=texture2D(uNoise,vec2(ca*.047,vW.y*.0060)).y;gSt=(g1-.5)*.34+(g2-.5)*.20;}
- #ifdef FAR
- st=wn.y-.035+(texture2D(uNoise,vW.xz*.0031).x-.5)*.16+(n1.y-.5)*.10;
- #endif
- #ifdef BLD
- st=wn.y*.92-.13+(n2.x-.5)*.25;gSt=0.;
- #endif
- st+=gSt*smoothstep(.93,.74,bn.y);float rock=(1.-smoothstep(.61,.66,st))*(1.-piste);
- #ifdef KICK
- rock=0.;
- #endif
- vec3 an3=abs(wn);vec2 ruv=an3.x>an3.z?vW.zy:vW.xy;
- #ifdef FAR
- ruv=ruv*.034+texture2D(uNoise,vW.xz*.00023).xy*1.5;
- #endif
- vec4 r1=texture2D(uNoise,ruv*vec2(.02,.045)),r2=texture2D(uNoise,ruv*vec2(.16,.3));
- vec2 tuv=(an3.y>max(an3.x,an3.z)?vW.xz:an3.x>an3.z?vW.zy:vW.xy);
- #ifdef FAR
- tuv*=.38;
- #endif
- vec3 kA=texture2D(uRkD,tuv*.115).rgb,kB=texture2D(uRkD,tuv*.0137+.3).rgb;vec3 tA=texture2D(uRkN,tuv*.115).xyz,tB=texture2D(uRkN,tuv*.0137+.3).xyz;
- float kn=1.-smoothstep(40.,260.,ds);vec3 kC=texture2D(uRkD,tuv*.041+.6).rgb;vec3 rc=mix(mix(kB*1.0,kC*kB*3.2,smoothstep(1400.,300.,ds)),kA*kB*3.4,kn)*(.62+.55*r1.x);rc=mix(vec3(dot(rc,vec3(.33))),rc,.6)*1.45;
- rock*=smoothstep(.25,.5,r1.y*.6+r2.x*.5+(.66-st)*1.2);
- vec3 sc=mix(vec3(.90,.925,.96),vec3(.955,.965,.98),n1.y);
- sc*=1.-.05*seam;sc=mix(sc,vec3(.80,.90,.97),m.b*.25*smoothstep(.45,.7,n1.x));
- float fo=m.g;
- #ifdef FAR
- fo=smoothstep(uTreeY+130.,uTreeY-160.,vW.y+(n3.x-.5)*420.+(n1.x-.5)*160.)*smoothstep(.25,.55,n1.y*.5+n3.y*.6)*smoothstep(1.0,.93,wn.y+.02);
- {vec2 tc=vW.xz*.045;float t1=texture2D(uNoise,tc).z,t2=texture2D(uBump,tc*2.3).z;float dt=smoothstep(.30,.62,t2*.75+t1*.35);fo*=mix(dt,.62,smoothstep(2500.,5000.,ds));}
- #endif
- float ff=fo*smoothstep(350.,1100.,ds);
- #ifndef FAR
- ff=fo*smoothstep(1100.,1900.,ds)*smoothstep(.30,.6,texture2D(uBump,vW.xz*.1).z*.75+n2.z*.35);
- #endif
- sc=mix(sc,mix(vec3(.035,.06,.05),vec3(.25,.31,.33),smoothstep(.45,.8,n2.x)*.7),ff*.88);
- sc*=1.-fo*.16*(1.-smoothstep(350.,1100.,ds));
- #ifdef KICK
- sc=mix(sc,vec3(.04,.22,.75),vDye*.8);
- #endif
- diffuseColor.rgb=mix(sc,rc,rock);float ice=(1.-rock)*smoothstep(.60,.74,n1.y*.55+n1.x*.30+n2.x*.18+m.b*.10)*max(piste*.85,m.b)*(1.-smoothstep(120.,300.,ds));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.78,.88),ice*.55);bump*=1.-ice*.8;
- roughnessFactor=mix(mix(.62,.17,ice),mix(tB.z,tA.z,kn),rock);
- vec3 bw=vec3(bump.x,0.,bump.y);vec2 rb=-(tA.xy-.5)*1.9*kn-(tB.xy-.5)*2.3-(texture2D(uRkN,tuv*.041+.6).xy-.5)*1.7*smoothstep(1400.,300.,ds);rb+=(texture2D(uBump,vec2(tuv.x*.021,tuv.y*.009)).xy-.5)*1.1;vec3 rw=an3.y>max(an3.x,an3.z)?vec3(rb.x,0.,rb.y):an3.x>an3.z?vec3(0.,rb.y,rb.x):vec3(rb,0.);bw=mix(bw,rw,rock);
- wn=normalize(wn-bw*(1.-.5*ff));
- normal=normalize((viewMatrix*vec4(wn,0.)).xyz);
- gBake=m.a;{vec2 cq=(vW.xz-uSun.xz/max(uSun.y,.25)*vW.y)*.00023+uTime*vec2(.0011,.0005);float cn=texture2D(uNoise,cq).x*.7+texture2D(uNoise,cq*3.1).y*.3;gBake*=1.-uCloud*smoothstep(.53,.66,cn);}
- // ice-crystal glints
- float lod=max(ds*.0021,.008);float lv=exp2(floor(log2(lod)));vec3 cell=floor(vW/lv);vec3 h=h33(cell);vec3 gn=normalize(wn*.75+(h-.5)*1.7);
- vec3 H=normalize(V+uSun);gGl=pow(max(dot(gn,H),0.),260.)*step(.80,h.x)*(1.-rock)*(1.-ff)*(1.-smoothstep(25.,110.,ds));
-}`,
-    )
-    .replace(
-      "#include <lights_fragment_end>",
-      `#include <lights_fragment_end>
- reflectedLight.directDiffuse*=gBake;reflectedLight.directSpecular*=gBake;
- {float lit=dot(reflectedLight.directDiffuse,vec3(.33));reflectedLight.directSpecular+=uSunCol*gGl*lit*2.4;
- reflectedLight.indirectDiffuse*=gSky*.80;reflectedLight.indirectSpecular*=gSky;reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunCol*gBo*.42;
- reflectedLight.indirectDiffuse*=mix(vec3(.84,.96,1.12),vec3(1.),clamp(lit*1.3,0.,1.));
- reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.12,.15,.20)*uSunCol*.12*(1.-clamp(lit*2.,0.,1.))*(1.-uNight);}`,
-    );
-  s.fragmentShader = s.fragmentShader
-    .replace("uniform vec3 uSun;uniform vec3 uFogSun;", "")
-    .replace("#include <fog_pars_fragment>", SC.fog_pars_fragment.replace("uniform vec3 uSun;", ""))
-    .replace("varying vec3 vW;uniform", "varying vec3 vW;uniform vec3 uSun;uniform");
-};
-export const snowMat = (def, more) => {
-  const m = new T.MeshStandardMaterial({ roughness: 0.65, metalness: 0 });
-  m.defines = { STANDARD: "", ...def };
-  if (more)
-    return fx(m, (s) => {
-      snowPatch(s);
-      more(s);
-    });
-  return fx(m, snowPatch);
-};
 // ---------- world ----------
 export class World {
   constructor(scene, q) {
@@ -397,6 +269,7 @@ export class World {
     this.H = dec(0, N, this.lo, this.hi);
     this.F = dec(2 * n2, this.FN, this.flo, this.fhi);
     const mo = 2 * n2 + 2 * f2;
+    await this.loadFar(id);
     this.mp = b.slice(mo, mo + n2);
     this.mf = b.slice(mo + n2, mo + 2 * n2);
     this.mg = b.slice(mo + 2 * n2, mo + 3 * n2);
@@ -459,6 +332,7 @@ export class World {
     this.rails = [];
     this.placeFeatures();
     for (const o of this.placed || []) this.addObj(o);
+    paintWear(this);
     this.buildFeatures();
     this.buildFar();
     this.buildExtras();
@@ -923,94 +797,153 @@ export class World {
       const [x, z, r, , y] = [this.lake[0], this.lake[1], this.lake[2], 0, this.lake[3]];
       const m = new T.Mesh(
         new T.CircleGeometry(r * 1.5, 64).rotateX(-Math.PI / 2),
-        fx(new T.MeshStandardMaterial({ color: 0x06203a, roughness: 0.07, metalness: 0, envMapIntensity: 1.5 }), (s) => {
-          s.vertexShader = s.vertexShader
-            .replace("#include <common>", "#include <common>\nvarying vec3 vL;")
-            .replace("#include <begin_vertex>", "#include <begin_vertex>\nvL=(modelMatrix*vec4(position,1.)).xyz;");
-          s.fragmentShader = s.fragmentShader
-            .replace("#include <common>", "#include <common>\nvarying vec3 vL;uniform sampler2D uBump;uniform float uTime;")
-            .replace(
-              "#include <normal_fragment_maps>",
-              "{vec2 b=texture2D(uBump,vL.xz*.09+uTime*.012).xy+texture2D(uBump,vL.xz*.031-uTime*.008).xy-1.;normal=normalize((viewMatrix*vec4(normalize(vec3(b.x*.22,1.,b.y*.22)),0.)).xyz);}",
-            );
-        }),
+        snowMat({ LAKE: 1 }),
       );
+      m.receiveShadow = true;
       m.position.set(x, y, z);
       this.g.add(m);
     }
   }
-  // ---------- 48 km of surrounding real peaks ----------
+  // ---------- the mountains around the park, built by tools/far.py ----------
+  // metres outside the rideable part; inside 110 m the park keeps its own ground
+  wild(x, z) {
+    let d = Math.hypot(Math.max(Math.abs(x) - this.hw, 0), Math.max(Math.abs(z) - this.L, 0) * (z > 0 ? 0.55 : 1));
+    if (this.lake) d = Math.min(d, Math.max(Math.hypot(x - this.lake[0], z - this.lake[1]) - this.lake[2], 0) * 1.3);
+    return d;
+  }
+  async loadFar(id) {
+    const r = await fetch(`data/${id}.far`);
+    if (!r.ok) return;
+    const b = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()),
+      q = JSON.parse(new TextDecoder().decode(b.subarray(0, 256))),
+      un = (o, n, lo, st) => {
+        const A = new Float32Array(n * n),
+          I = new Int32Array(n * n);
+        for (let y = 0, i = 0; y < n; y++)
+          for (let x = 0; x < n; x++, i++) {
+            const d = ((b[o + i] | (b[o + n * n + i] << 8)) << 16) >> 16;
+            I[i] = d + (x ? I[i - 1] : 0) + (y ? I[i - n] : 0) - (x && y ? I[i - n - 1] : 0);
+            A[i] = lo + I[i] * st;
+          }
+        return A;
+      };
+    // the valley below the park fills with cloud up to here
+    this.sea = this.H[(this.N - 40) * this.N + (this.N >> 1)] + 10;
+    this.F = un(256, q.n, q.lo, q.st);
+    this.FN = q.n;
+    const m = un(256 + 2 * q.n * q.n, q.m, q.mlo, q.mst),
+      N = this.N,
+      H = this.H;
+    for (let j = 0, i = 0; j < N; j++)
+      for (let k = 0; k < N; k++, i++) {
+        const x = (k / (N - 1) - 0.5) * this.S,
+          z = (j / (N - 1) - 0.5) * this.S,
+          w = ss(110, 150, this.wild(x, z));
+        if (w) H[i] += (this.spl(m, q.m, (x / this.S + 0.5) * q.m - 0.5, (z / this.S + 0.5) * q.m - 0.5) - H[i]) * w;
+      }
+  }
   farH(x, z) {
     const S = this.FS,
-      N = this.FN,
-      u = (x / S + 0.5) * N - 0.5,
-      v = (z / S + 0.5) * N - 0.5,
-      i = cl(Math.floor(u), 0, N - 2),
-      j = cl(Math.floor(v), 0, N - 2),
-      a = cl(u - i),
-      b = cl(v - j),
-      F = this.F,
-      k = j * N + i,
-      h0 = F[k],
-      h1 = F[k + 1],
-      h2 = F[k + N],
-      h3 = F[k + N + 1];
-    const bl = (h0 * (1 - a) + h1 * a) * (1 - b) + (h2 * (1 - a) + h3 * a) * b,
-      h = this.spl(F, N, u, v) * 0.45 + bl * 0.55;
-    const sl = Math.min(1, (Math.hypot(h1 - h0, h2 - h0) / (S / N)) * 1.15),
-      q = S / 49152;
-    const rd = (f, o) => 1 - Math.abs(vn(x / f + o, z / f - o) * 2 - 1);
-    return (
-      h + sl * sl * q * ((rd(310 * q, 3) - 0.5) * 70 + (rd(140 * q, 9) - 0.5) * 40 * rd(310 * q, 3) + (rd(63 * q, 1) - 0.5) * 16)
-    );
+      N = this.FN;
+    return this.spl(this.F, N, (x / S + 0.5) * N - 0.5, (z / S + 0.5) * N - 0.5);
   }
+  // square rings around the park, tight near it and wide at the horizon, cut in eight so half of them can be skipped
   buildFar() {
-    const S = this.FS,
-      n = this.q.farn,
-      g = new T.PlaneGeometry(S, S, n, n);
-    g.rotateX(-Math.PI / 2);
-    const p = g.attributes.position,
-      c = S / n,
-      hd = this.hd;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i),
-        z = p.getZ(i),
-        r = Math.max(Math.abs(x), Math.abs(z));
-      let h;
-      if (r < hd - 10) h = this.spl(this.H, this.N, (x + hd) * this.k, (z + hd) * this.k) - 40 - c * 0.6;
-      else {
-        h = this.farH(x, z);
-        if (r < hd + c * 1.3) h = Math.min(h, this.base(cl(x, 5 - hd, hd - 5), cl(z, 5 - hd, hd - 5))) - 10;
+    const seg = Math.round(this.q.farn * 0.42) * 2,
+      ring = Math.round(this.q.farn * 0.38),
+      hd = this.hd,
+      R = this.FS / 2 - 30;
+    for (let sd = 0; sd < 4; sd++)
+      for (let hf = 0; hf < 2; hf++) {
+        const n = seg / 2 + 1,
+          P = new Float32Array(n * (ring + 1) * 3),
+          I = [];
+        for (let r = 0; r <= ring; r++)
+          for (let i = 0; i < n; i++) {
+            const q = r ? hd * Math.pow(R / hd, (r - 1) / (ring - 1)) : hd - 14,
+              t = ((hf * (n - 1) + i) / seg) * 2 - 1,
+              u = q * t,
+              x = sd == 0 ? u : sd == 1 ? q : sd == 2 ? -u : -q,
+              z = sd == 0 ? -q : sd == 1 ? u : sd == 2 ? q : -u,
+              k = (r * n + i) * 3;
+            P[k] = x;
+            P[k + 1] = r < 2 ? this.base(cl(x, -hd, hd), cl(z, -hd, hd)) - (r ? 0.4 : 22) : this.farH(x, z);
+            P[k + 2] = z;
+            if (r < ring && i < n - 1) {
+              const a = r * n + i;
+              I.push(a, a + 1, a + n, a + 1, a + n + 1, a + n);
+            }
+          }
+        const g = new T.BufferGeometry();
+        g.setAttribute("position", new T.BufferAttribute(P, 3));
+        g.setIndex(I);
+        g.computeVertexNormals();
+        g.computeBoundingSphere();
+        this.g.add(new T.Mesh(g, this.fmat));
       }
-      p.setY(i, h);
-    }
-    g.computeVertexNormals();
-    const m = new T.Mesh(g, this.fmat);
-    m.frustumCulled = false;
-    this.g.add(m);
-    const M = 1024,
-      H = new Float32Array(M * M),
-      D = new Uint8Array(M * M * 4),
-      q = S / M;
-    for (let j = 0; j < M; j++)
-      for (let i = 0; i < M; i++) H[j * M + i] = this.farH((i + 0.5) * q - S / 2, (j + 0.5) * q - S / 2);
+    const M = this.FN,
+      F = this.F,
+      D = (this.FD = new Uint8Array(M * M * 4)),
+      c = (2 * this.FS) / M;
     for (let j = 0; j < M; j++)
       for (let i = 0; i < M; i++) {
         const k = j * M + i,
-          a = H[i ? k - 1 : k],
-          b = H[i < M - 1 ? k + 1 : k],
-          e = H[j ? k - M : k],
-          f = H[j < M - 1 ? k + M : k],
-          nx = ((a - b) / (2 * q)) * 1.15,
-          nz = ((e - f) / (2 * q)) * 1.15,
-          l = 1 / Math.hypot(nx, 1, nz);
+          at = (a, b) => F[cl(j + b, 0, M - 1) * M + cl(i + a, 0, M - 1)],
+          nx = (at(-1, 0) - at(1, 0)) / c,
+          nz = (at(0, -1) - at(0, 1)) / c,
+          l = 1 / Math.hypot(nx, 1, nz),
+          o = (at(-3, 0) + at(3, 0) + at(0, -3) + at(0, 3)) / 4 - F[k];
         D[k * 4] = (nx * l * 0.5 + 0.5) * 255;
-        D[k * 4 + 1] = (l * 0.5 + 0.5) * 255;
+        D[k * 4 + 1] = 255;
         D[k * 4 + 2] = (nz * l * 0.5 + 0.5) * 255;
-        D[k * 4 + 3] = 255;
+        D[k * 4 + 3] = cl(0.5 + o * 0.028) * 255;
       }
     U.uNrmF.value?.dispose();
     U.uNrmF.value = dtex(D, M);
+    U.uNrmF.value.wrapS = U.uNrmF.value.wrapT = T.ClampToEdgeWrapping;
+  }
+  // peaks shade each other
+  farSun(sun) {
+    const M = this.FN,
+      F = this.F,
+      l = Math.hypot(sun.x, sun.z) || 1e-3,
+      ty = (sun.y / l) * (this.FS / M),
+      dx = sun.x / l,
+      dz = sun.z / l,
+      n = 512,
+      k = M / n,
+      o = new Float32Array(n * n);
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const x = i * k + 0.5,
+          y = j * k + 0.5,
+          h = F[(y | 0) * M + (x | 0)] + 6;
+        let s = 1;
+        for (let d = 2; d < 260; d *= 1.16) {
+          const u = x + dx * d,
+            v = y + dz * d;
+          if (u < 0 || v < 0 || u >= M || v >= M) break;
+          const e = h + d * ty - F[(v | 0) * M + (u | 0)];
+          if (e < 0) {
+            s = Math.min(s, cl(1 + e / (d * 0.5 + 8)));
+            if (!s) break;
+          }
+        }
+        o[j * n + i] = s;
+      }
+    for (let j = 0; j < M; j++)
+      for (let i = 0; i < M; i++) {
+        const u = cl(i / k - 0.25, 0, n - 1.01),
+          v = cl(j / k - 0.25, 0, n - 1.01),
+          a = u | 0,
+          b = v | 0,
+          p = u - a,
+          q = v - b,
+          e = b * n + a;
+        this.FD[(j * M + i) * 4 + 1] =
+          255 * ((o[e] * (1 - p) + o[e + 1] * p) * (1 - q) + (o[e + n] * (1 - p) + o[e + n + 1] * p) * q);
+      }
+    U.uNrmF.value.needsUpdate = true;
   }
   // ---------- quadtree ----------
   build(nd) {
@@ -1157,6 +1090,7 @@ export class World {
         o[j * 512 + i] = s;
       }
     this.sh = o;
+    this.farSun(sun);
     this.traceGI();
     for (let j = 0; j < N; j++)
       for (let i = 0; i < N; i++) {
