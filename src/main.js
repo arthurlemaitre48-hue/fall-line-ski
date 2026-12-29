@@ -267,7 +267,7 @@ const S = {
   spot: 0,
   sky: null,
   q: store.get("q", mob ? "medium" : "high"),
-  look: { gear: 0, ...FITS[0], ...store.get("look", {}) },
+  look: { gear: 0, ...FITS[0], ...store.get("rider", {}) },
   snd: store.get("snd", true),
   cam: store.get("cam", 0) % VIEWS.length,
   mus: store.get("mus", true),
@@ -2813,7 +2813,7 @@ function custUI() {
 function look(k, d) {
   const n = PARTS[k] ? PARTS[k].length : COL.length;
   S.look[k] = (S.look[k] + d + n) % n;
-  store.set("look", S.look);
+  store.set("rider", S.look);
   sk.setFit(S.look);
   custUI();
   document.querySelector(`[data-c=${k}]`)?.focus();
@@ -3005,7 +3005,7 @@ document.addEventListener("click", (e) => {
     re(`[data-s=${d.s}]`);
   } else if (d.f) {
     Object.assign(S.look, FITS[+d.f], { gear: S.look.gear });
-    store.set("look", S.look);
+    store.set("rider", S.look);
     sk.setFit(S.look);
     custUI();
     document.querySelector(`[data-f="${d.f}"]`)?.focus();

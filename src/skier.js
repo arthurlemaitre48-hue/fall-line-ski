@@ -1,5 +1,6 @@
 import * as T from "three";
-import { fx, U, vn } from "./world.js";
+import { fx, U } from "./world.js";
+import { Human, loadHuman } from "./human.js";
 const BL = {
   blending: T.CustomBlending,
   blendSrc: T.SrcAlphaFactor,
@@ -36,8 +37,9 @@ const BM = B.map((b) => basis(b[2].clone().sub(b[1]), b[3]).invert());
 // baked by tools/rider.mjs
 const GEO = {};
 export async function loadRider() {
-  await Promise.all(
-    ["rider", "rider_lo"].map(async (f) => {
+  await Promise.all([
+    loadHuman(),
+    ...["boots"].map(async (f) => {
       const b = await (await fetch("data/" + f + ".bin")).arrayBuffer(),
         n = new DataView(b).getUint32(0, true),
         M = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))),
@@ -60,97 +62,93 @@ export async function loadRider() {
       }
       GEO[f] = G;
     }),
-  );
+  ]);
 }
 export const COL = [
-  0x101114, 0x3a3d43, 0x8d9298, 0xeeeae0, 0x6b4a35, 0xb98a55, 0x7c1f24, 0xd0402a, 0xe8892e, 0xe9c23a, 0x4c6b3c, 0x1f4a3a,
-  0x2a6f8f, 0x1f3f9a, 0x5a3b86, 0xd98aa8,
+  0x0e0f11, 0x2b2e33, 0x6f7378, 0xe4e2dc, 0x4a3b30, 0xb59468, 0x6a1f22, 0xb8442c, 0xd98a3a, 0xc9a93f, 0x44553a, 0x1f3d33,
+  0x2f6a78, 0x1d4fa8, 0x4b3a66, 0xb9857a,
 ];
+// one rider, one cut; the outfits differ in colour only
 export const PARTS = {
   gear: ["Skis", "Snowboard"],
-  top: ["Hoodie", "Knit", "Tee and thermal"],
-  pants: ["Cargo", "Denim", "Camo", "Cord"],
-  head: ["Beanie", "Helmet", "No hat"],
-  eye: ["Shades", "Goggles", "None"],
-  skis: ["Black", "Stripes", "Flame", "Wood"],
+  top: ["Panel jacket"],
+  pants: ["Snow pants"],
+  head: ["Helmet"],
+  eye: ["Goggles"],
+  skis: ["Black", "White", "Blue", "Slate"],
 };
+// tc jacket (13 is the original blue), pc trousers, hc helmet, ac goggle lens and strap
 export const FITS = [
-  { n: "Blackout", top: 0, tc: 0, ac: 3, pants: 1, pc: 12, head: 0, hc: 0, eye: 0, skis: 0 },
-  { n: "Woodland", top: 0, tc: 0, ac: 9, pants: 2, pc: 10, head: 0, hc: 10, eye: 0, skis: 0 },
-  { n: "Knitwear", top: 1, tc: 2, ac: 3, pants: 0, pc: 4, head: 0, hc: 12, eye: 2, skis: 1 },
-  { n: "Skate dad", top: 2, tc: 1, ac: 3, pants: 1, pc: 13, head: 2, hc: 4, eye: 0, skis: 3 },
-  { n: "Contest", top: 0, tc: 7, ac: 0, pants: 0, pc: 0, head: 1, hc: 3, eye: 1, skis: 2 },
-  { n: "Lavender", top: 0, tc: 14, ac: 3, pants: 3, pc: 5, head: 0, hc: 9, eye: 0, skis: 1 },
+  { n: "Original", top: 0, tc: 13, ac: 8, pants: 0, pc: 2, head: 0, hc: 0, eye: 0, skis: 0 },
+  { n: "Night", top: 0, tc: 1, ac: 13, pants: 0, pc: 0, head: 0, hc: 0, eye: 0, skis: 0 },
+  { n: "Pine", top: 0, tc: 11, ac: 9, pants: 0, pc: 5, head: 0, hc: 3, eye: 0, skis: 3 },
+  { n: "Rust", top: 0, tc: 7, ac: 12, pants: 0, pc: 1, head: 0, hc: 0, eye: 0, skis: 2 },
+  { n: "Chalk", top: 0, tc: 13, ac: 3, pants: 0, pc: 3, head: 0, hc: 3, eye: 0, skis: 1 },
 ];
-function skiGeo(bd) {
-  const n = 44,
+// a twin tip: rounded nose and tail, sidecut, rocker, a crowned top, side walls with a steel edge. m = -1 mirrors the graphic
+function skiGeo(bd, m = 1) {
+  const n = 60,
     L = bd ? 1.56 : 1.78,
+    X = [-1, -0.84, -0.42, 0, 0.42, 0.84, 1],
     P = [],
-    Nn = [],
     UV = [],
-    I = [];
+    I = [],
+    S = [];
   for (let i = 0; i <= n; i++) {
-    const t = i / n,
-      z = (t - 0.47) * L,
-      e = Math.abs(t - 0.5) * 2;
-    let w = bd ? 0.124 + 0.026 * e * e : 0.053 + 0.013 * e * e;
-    w *= Math.pow(cl(Math.min(t, 1 - t) / (bd ? 0.13 : 0.075)), 0.5) * 0.96 + 0.04;
-    const tip = Math.max(0, (t - 0.84) / 0.16),
-      tl = Math.max(0, (0.16 - t) / 0.16),
-      y = 0.15 * Math.pow(tip, 1.9) + 0.145 * Math.pow(tl, 1.9) + 0.012 * (1 - e * e);
-    for (const [sx, sy] of [
-      [-1, 1],
-      [1, 1],
-      [1, -1],
-      [-1, -1],
-    ]) {
-      P.push(sx * w, y + (sy > 0 ? 0.014 : 0), z);
-      UV.push(sx * 0.5 + 0.5, sy > 0 ? t : -1);
-    }
+    const u = i / n,
+      t = u * 0.45 + (0.5 - 0.5 * Math.cos(Math.PI * u)) * 0.55,
+      e = Math.abs(t - 0.5) * 2,
+      tip = t > 0.5,
+      R = (bd ? 0.2 : tip ? 0.17 : 0.13) / L,
+      d = Math.min(t, 1 - t),
+      w0 = bd ? 0.124 + 0.026 * e * e : 0.047 + (tip ? 0.017 : 0.014) * Math.pow(Math.min(e / 0.8, 1), 2),
+      w = w0 * (d < R ? Math.pow(Math.max(0, 1 - Math.pow((R - d) / R, 2.3)), 0.5) : 1) + 0.0004,
+      up = Math.max(0, (t - 0.8) / 0.2),
+      dn = Math.max(0, (0.18 - t) / 0.18),
+      y = 0.17 * Math.pow(up, 2.05) + 0.14 * Math.pow(dn, 2.05) + 0.01 * (1 - Math.min(1, e * e * 1.6));
+    S.push({ t, z: (t - 0.47) * L, w, y, h: 0.0145 - 0.0085 * Math.pow(e, 3) });
   }
-  const o = [];
-  for (let i = 0; i < n; i++)
-    for (let f = 0; f < 4; f++) {
-      const a = i * 4 + f,
-        b = i * 4 + ((f + 1) % 4),
-        c = a + 4,
-        d = b + 4;
-      I.push(a, c, b, b, c, d);
-    }
-  let g = new T.BufferGeometry();
+  const grid = (c, f, flip) => {
+    const o = P.length / 3;
+    for (const s of S) for (let j = 0; j < c; j++) f(s, j);
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < c - 1; j++) {
+        const a = o + i * c + j,
+          b = a + 1,
+          d = a + c,
+          e = d + 1;
+        flip ? I.push(a, b, d, b, e, d) : I.push(a, d, b, b, d, e);
+      }
+  };
+  grid(7, (s, j) => {
+    const x = X[j];
+    P.push(x * s.w, s.y + s.h - (Math.abs(x) > 0.9 ? 0.003 : 0), s.z);
+    UV.push(0.26 + x * m * 0.21, s.t);
+  });
+  grid(
+    7,
+    (s, j) => {
+      const x = X[j];
+      P.push(x * s.w, s.y, s.z);
+      UV.push(0.74 + x * m * 0.21, s.t);
+    },
+    1,
+  );
+  for (const k of [1, -1])
+    grid(
+      3,
+      (s, j) => {
+        P.push(k * s.w, s.y + [s.h - 0.003, 0.0022, 0][j], s.z);
+        UV.push([0.005, 0.014, 0.028][j], s.t);
+      },
+      k < 0,
+    );
+  const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(P, 3));
   g.setAttribute("uv", new T.Float32BufferAttribute(UV, 2));
   g.setIndex(I);
-  g = g.toNonIndexed();
   g.computeVertexNormals();
   return g;
-}
-let backTex = null;
-function back() {
-  if (backTex) return backTex;
-  const c = document.createElement("canvas");
-  c.width = c.height = 512;
-  const x = c.getContext("2d");
-  x.fillStyle = "#000";
-  x.fillRect(0, 0, 512, 512);
-  x.fillStyle = "#fff";
-  x.textAlign = "center";
-  x.font = "850 92px Fam,Arial";
-  x.fillText("FALL", 256, 330);
-  x.fillText("LINE", 256, 410);
-  x.beginPath();
-  x.moveTo(110, 240);
-  x.lineTo(215, 90);
-  x.lineTo(265, 160);
-  x.lineTo(305, 112);
-  x.lineTo(402, 240);
-  x.lineTo(350, 240);
-  x.lineTo(303, 176);
-  x.lineTo(262, 232);
-  x.lineTo(214, 160);
-  x.lineTo(160, 240);
-  x.fill();
-  return (backTex = new T.CanvasTexture(c));
 }
 // occlusion, cloth sheen and fine weave shared by every rider material
 const RP =
@@ -181,60 +179,14 @@ const RP =
   };
 export class Skier {
   constructor(fit = 0, lo = false) {
-    const G = GEO[lo ? "rider_lo" : "rider"];
+    const G = GEO.boots;
     this.root = new T.Group();
     this.bones = B.map(() => {
       const b = new T.Bone();
       this.root.add(b);
       return b;
     });
-    const inv = B.map((b) => new T.Matrix4().makeTranslation(-b[1].x, -b[1].y, -b[1].z));
-    this.uj = { value: new T.Color() };
-    this.up = { value: new T.Color() };
-    this.ua = { value: new T.Color() };
     this.uf = { value: 0 };
-    this.us = { value: new T.Vector2() };
-    const mat = fx(new T.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.95 }), (s) => {
-      RP(".6", true, "uniform vec3 cJ,cP,cA;uniform vec2 uSty;uniform sampler2D tBack;")(s);
-      Object.assign(s.uniforms, {
-        cJ: this.uj,
-        cP: this.up,
-        cA: this.ua,
-        uFlap: this.uf,
-        uSty: this.us,
-        tBack: { value: back() },
-      });
-      s.fragmentShader = s.fragmentShader.replace(
-        "#include <normal_fragment_maps>",
-        `
-   {vec3 p=vP;float ax=abs(p.x),along=(ax-.185)*.69-(p.y-1.42)*.724;bool arm=ax>.235&&p.y>.86&&along>.03;float w=.0017,st=0.;
-   float glove=arm?smoothstep(.498,.501,along):0.,pants=arm?0.:1.-smoothstep(.716,.719,p.y);
-   vec3 c=cJ,bn=vec3(0.);float rib=arm?smoothstep(.452,.456,along):1.-smoothstep(.756,.760,p.y);
-   vec2 q=arm?vec2(along,atan(p.z,(ax-.185)*.724+(p.y-1.42)*.69)*.08):vec2(p.y,atan(p.x,p.z)*.2);
-   if(uSty.x<.5){if(!arm&&p.z<-.03){vec2 u=vec2(.5-p.x*2.7,(p.y-.93)*2.7);if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.&&p.y<1.30)c=mix(c,cA,texture2D(tBack,u).r*.92);}if(!arm&&p.z>0.&&p.x>.05&&p.x<.13&&p.y>1.21&&p.y<1.29)c=mix(c,cA,texture2D(tBack,vec2((p.x-.05)/.08,(p.y-1.21)/.08*.62+.38)).r*.9);if(!arm&&p.z>.10){float k=abs(p.y-.925),wd=.128-.045*smoothstep(.93,1.02,p.y);st+=smoothstep(w,0.,abs(ax-wd+.006))*step(k,.10)+smoothstep(w,0.,abs(p.y-1.022))*step(ax,wd);}if(ax<.05&&p.z>.10&&p.y>1.26&&p.y<1.45&&ax>.024&&ax<.042)c=mix(c,cA,.0);}
-   else if(uSty.x<1.5){vec2 k=q*vec2(105.,105.);float v=abs(sin(k.y*3.1416+floor(k.x)*.0)),h=fract(k.x+.35*abs(sin(k.y*3.1416)));c*=.62+.50*smoothstep(.0,.55,h)*(1.-smoothstep(.75,1.,h))+.12*v;bn.xy+=vec2(cos(k.y*6.2832)*.42,(h-.5)*.7);}
-   else{if(arm&&along>.215){c=cA;st+=smoothstep(w,0.,abs(along-.220));float t=sin(q.y*640.);bn.x+=t*.10;c*=.95+.05*t;}rib=arm?rib:0.;if(!arm&&p.z<-.03&&p.y<1.30&&p.y>.93){vec2 u=vec2(.5-p.x*2.7,(p.y-.93)*2.7);if(u.x>0.&&u.x<1.)c=mix(c,cA,texture2D(tBack,u).r*.85);}}
-   rib*=1.-pants;if(uSty.x>.5&&uSty.x<1.5)bn*=1.-pants;if(rib>.0&&uSty.x<1.5){float t=sin(q.y*(arm?700.:640.));c*=1.-rib*.12*(1.-t);bn.x+=rib*t*.32;}
-   if(!arm&&p.y>1.43&&p.z<-.06)c*=.80;st+=arm?smoothstep(w,0.,abs(along-.02)):smoothstep(w,0.,abs(ax-.200))*step(1.28,p.y);
-   vec3 pc=cP;float ps=uSty.y;vec4 n1=texture2D(uNoise,p.xy*1.1+p.zz*.7),n2=texture2D(uNoise,p.xy*3.7+p.zz*2.9);
-   if(ps>.5&&ps<1.5){float fade=smoothstep(.17,.02,abs(p.y-.66))*.5+smoothstep(.10,.0,abs(p.y-.50))*.55;fade*=smoothstep(-.02,.09,p.z);float tw=sin((p.x+p.y*1.1+p.z)*1500.);pc=mix(vec3(dot(pc,vec3(.33))),pc,.50)*1.05;pc=mix(pc*(.72+.36*n2.x),vec3(.56,.62,.70),fade*(.35+.4*n1.y));pc*=.93+.07*tw;float s1=smoothstep(w,0.,abs(p.z+.004)-.0022)*step(.17,ax);pc=mix(pc,vec3(.62,.36,.13),s1*step(.35,fract(p.y*150.))*.9);}
-   else if(ps>1.5&&ps<2.5){float a=n1.x,b=n1.y,e=n2.x;pc=mix(cP*.75,cP*1.5+.06,smoothstep(.50,.53,a));pc=mix(pc,vec3(.13,.09,.05),smoothstep(.55,.58,b));pc=mix(pc,vec3(.018,.02,.015),smoothstep(.60,.63,e*.55+(1.-a)*.55));pc=mix(pc,vec3(.42,.38,.24),smoothstep(.66,.69,b*.5+e*.6));}
-   else if(ps>2.5){float t=sin(atan(p.x-sign(p.x)*.14,p.z)*70.);pc*=.80+.22*t;if(pants>.5)bn.x+=t*.45;}
-   else{st+=0.;}
-   float sp=smoothstep(w,0.,abs(p.z+.004))*step(.17,ax)+smoothstep(w,0.,abs(p.y-.672))*step(.225,ax)+smoothstep(w,0.,abs(p.y-.135));
-   c=mix(c,pc,pants);st=mix(st,ps>.5&&ps<1.5?0.:sp,pants);
-   c=mix(c,vec3(.020),glove);c=mix(c,vec3(.10,.10,.11),glove*step(abs(along-.512),.008));
-   vec4 b1=texture2D(uBump,p.xy*vec2(2.3,3.1)+p.zz*1.3),wv=texture2D(uBump,p.xy*33.+p.zz*29.);c*=.88+.20*b1.z+.07*(wv.z-.5);c*=1.-.45*clamp(st,0.,1.);
-   c=mix(c,vec3(.86,.90,.95),smoothstep(.22,.09,p.y)*smoothstep(.45,.85,b1.z)*.35);
-   diffuseColor.rgb=c;roughnessFactor=mix(.86,.55,glove);
-   normal=normalize(normal+vec3((b1.xy-.5)*.20+(wv.xy-.5)*.22,0.)+bn*.55*(1.-glove)*smoothstep(9.,2.5,length(vViewPosition)));}`,
-      );
-    });
-    const bm = (this.body = new T.SkinnedMesh(G.body, mat));
-    bm.frustumCulled = false;
-    bm.castShadow = bm.receiveShadow = true;
-    this.root.add(bm);
-    bm.bind(new T.Skeleton(this.bones, inv), new T.Matrix4());
     const flap = { value: 0 },
       std = (c, r = 0.5, m = 0, sh = ".25") =>
         fx(new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m }), (s) => {
@@ -256,29 +208,8 @@ export class Skier {
     this.root.add(hd);
     const blk = std(0x121316, 0.55),
       blk2 = pl(0x121316, 0.5);
-    this.helm = std(0xf2f2ef, 0.32);
-    this.buff = std(0x333333, 0.9, 0, ".5");
-    const lens = std(0xff7a22, 0.05, 1),
-      sh = std(0x0b0b0d, 0.08, 0.6);
-    lens.envMapIntensity = 1.7;
-    sh.envMapIntensity = 1.4;
-    this.skin = std(0xb97f5f, 0.55, 0, ".4");
-    this.hair = std(0x3a2417, 0.75, 0, ".5");
-    this.knit = std(0x222222, 0.95, 0, ".8");
-    const M = (this.hm = {});
-    for (const [k, m] of [
-      ["face", this.skin],
-      ["hair", this.hair],
-      ["beanie", this.knit],
-      ["helmet", this.helm],
-      ["pads", blk],
-      ["buff", this.buff],
-      ["strap", this.accent],
-      ["frame", blk],
-      ["lens", lens],
-      ["shades", sh],
-    ])
-      M[k] = add(hd, G[k], m);
+    // the hat that a fall can knock off belongs to the old riders; helmets stay on
+    this.hm = { beanie: new T.Mesh(new T.BufferGeometry(), blk) };
     // skis, boots, bindings
     this.flex = { value: new T.Vector2() };
     this.fv = new T.Vector2();
@@ -287,15 +218,15 @@ export class Skier {
     this.skP = [];
     this.bdP = [];
     const cv = document.createElement("canvas");
-    cv.width = 64;
-    cv.height = 1024;
+    cv.width = 512;
+    cv.height = 2048;
     this.cv = cv;
     this.skTex = new T.CanvasTexture(cv);
     this.skTex.colorSpace = T.SRGBColorSpace;
-    this.skTex.anisotropy = 8;
+    this.skTex.anisotropy = 16;
     this.flex = { value: new T.Vector2() };
     this.fv = new T.Vector2();
-    const sk = fx(new T.MeshStandardMaterial({ map: this.skTex, roughness: 0.5 }), (s) => {
+    const sk = fx(new T.MeshStandardMaterial({ map: this.skTex, roughness: 0.42 }), (s) => {
         s.uniforms.uFx = this.flex;
         s.vertexShader = s.vertexShader
           .replace("#include <common>", "#include <common>\nuniform vec2 uFx;")
@@ -305,7 +236,7 @@ export class Skier {
           );
       }),
       bg = skiGeo(1),
-      sg = skiGeo(),
+      sg = [skiGeo(0, 1), skiGeo(0, -1)],
       boot = (this.boot = std(0x23262b, 0.34)),
       bk = std(0xc3c8cd, 0.28, 0.95),
       bk2 = pl(0xb8bdc2, 0.3, 0.9);
@@ -313,7 +244,7 @@ export class Skier {
       const g = new T.Group();
       this.root.add(g);
       const n0 = g.children.length;
-      add(g, sg, sk);
+      add(g, sg[s > 0 ? 0 : 1], sk);
       add(g, new T.BoxGeometry(0.062, 0.016, 0.34), blk2, 0, 0.026, -0.01);
       add(g, new T.CapsuleGeometry(0.019, 0.03, 6, 12).rotateZ(Math.PI / 2), this.acc2, 0, 0.052, 0.18);
       add(g, new T.BoxGeometry(0.046, 0.03, 0.06), blk2, 0, 0.04, 0.196);
@@ -348,6 +279,8 @@ export class Skier {
       return g;
     });
     this.pose = null;
+    this.human = new Human(this, lo);
+    this.human.u.uFl = this.uf;
     this.setFit(fit);
     this.hv = [V(0, 0, 0), V(0, 0, 0)];
   }
@@ -356,92 +289,55 @@ export class Skier {
     for (const o of this.skP) o.visible = !this.bd;
     for (const o of this.bdP) o.visible = this.bd;
     for (const o of this.poles) o.visible = !this.bd;
-    const c = (i) => COL[i];
-    this.uj.value.set(c(l.tc));
-    this.up.value.set(c(l.pc));
-    this.ua.value.set(c(l.ac));
-    this.us.value.set(l.top, l.pants);
-    this.knit.color.set(c(l.hc));
-    this.helm.color.set(c(l.hc));
-    this.hair.color.set(l.head == 2 ? c(l.hc) : 0x2c1a10);
-    this.accent.color.set(c(l.ac));
+    const c = (i) => new T.Color(COL[i] ?? COL[0]),
+      h = this.human,
+      j = c(l.tc);
+    // the original blue keeps its own texture; other colours replace only the blue panels
+    h.u.cJ.value.set(j.r, j.g, j.b, l.tc == 13 ? 0 : 1);
+    h.u.cP.value.copy(c(l.pc));
+    h.mat.helmet.color.copy(c(l.hc));
+    h.mat.lens.color.copy(c(l.ac)).lerp(new T.Color(0xffffff), 0.12);
+    h.u.cS.value.copy(l.tc == 13 ? new T.Color(0x1d4fa8) : j);
+    h.mat.strap.color.set(l.hc == 3 ? 0x17181b : 0xdfdcd4);
     this.acc2.color.set(0x2a2d32);
-    this.buff.color.set(c(l.pc)).lerp(new T.Color(0x222222), 0.4);
-    const M = this.hm;
-    M.beanie.visible = l.head == 0;
-    M.helmet.visible = M.pads.visible = l.head == 1;
-    M.hair.visible = l.head != 1;
-    M.buff.visible = l.head == 1;
-    M.shades.visible = l.eye == 0;
-    M.frame.visible = M.lens.visible = M.strap.visible = l.eye == 1;
-    const k = l.head == 1 ? 1 : l.head == 0 ? 0.945 : 0.86;
-    M.strap.scale.set(k, 1, k);
-    M.strap.position.y = 0;
+    // top sheet on the left half of the canvas, base on the right, side wall and steel edge in the first columns
     const x = this.cv.getContext("2d"),
-      W = 64,
-      HH = 1024;
-    const ln = (y, h, f) => {
-      x.fillStyle = f;
-      x.fillRect(0, y, W, h);
-    };
-    ln(0, HH, "#0c0d0f");
-    const tx = (f, y, s = 44) => {
-      x.save();
-      x.translate(47, y);
-      x.rotate(-Math.PI / 2);
-      x.font = `900 ${s}px Fam,Arial`;
-      x.fillStyle = f;
-      x.fillText("FALL LINE", 0, 0);
-      x.restore();
-    };
-    if (l.skis == 0) {
-      ln(0, 60, "#e9e7e0");
-      ln(HH - 60, 60, "#e9e7e0");
-      tx("#e9e7e0", 930);
-      x.fillStyle = "#e9e7e0";
-      x.beginPath();
-      x.moveTo(6, 190);
-      x.lineTo(26, 120);
-      x.lineTo(35, 145);
-      x.lineTo(42, 130);
-      x.lineTo(58, 190);
-      x.lineTo(47, 190);
-      x.lineTo(40, 162);
-      x.lineTo(33, 176);
-      x.lineTo(26, 152);
-      x.lineTo(16, 190);
-      x.fill();
-    } else if (l.skis == 1) {
-      x.fillStyle = "#f2f1ec";
-      for (const q of [6, 24, 42]) x.fillRect(q, 0, 10, HH);
-      ln(430, 190, "#0c0d0f");
-    } else if (l.skis == 2) {
-      const g = x.createLinearGradient(0, 0, 0, 420);
-      g.addColorStop(0, "#ffd23f");
-      g.addColorStop(0.5, "#ff5a1f");
-      g.addColorStop(1, "#0c0d0f");
-      ln(0, 420, g);
-      x.fillStyle = "#0c0d0f";
-      for (let i = 0; i < 7; i++) {
+      H = 2048,
+      [top, blk, lin, bs, bb] = [
+        ["#141518", "#e6e3da", "#1d4fa8", "#e6e3da", "#141518"],
+        ["#e9e7e0", "#17181b", "#8d9298", "#17181b", "#e9e7e0"],
+        ["#1b4796", "#e6e3da", "#101114", "#101114", "#1b4796"],
+        ["#4b5058", "#16171a", "#d98a3a", "#16171a", "#4b5058"],
+      ][l.skis] || ["#141518", "#e6e3da", "#1d4fa8", "#e6e3da", "#141518"],
+      para = (c, x0, x1, y0, y1, sl) => {
+        x.fillStyle = c;
         x.beginPath();
-        x.moveTo(i * 11 - 6, 430);
-        x.quadraticCurveTo(i * 11 + 3, 250, i * 11 + 1 + (i % 2) * 4, 120 + (i % 3) * 50);
-        x.quadraticCurveTo(i * 11 + 7, 270, i * 11 + 9, 430);
+        x.moveTo(x0, y0 + sl);
+        x.lineTo(x1, y0 - sl);
+        x.lineTo(x1, y1 - sl);
+        x.lineTo(x0, y1 + sl);
         x.fill();
-      }
-      tx("#ff5a1f", 930);
-    } else {
-      ln(0, HH, "#b98a55");
-      x.strokeStyle = "#7d5630";
-      x.lineWidth = 1.4;
-      for (let i = 0; i < 13; i++) {
-        x.beginPath();
-        x.moveTo(i * 5.4, 0);
-        x.bezierCurveTo(i * 5.4 + 9, 300, i * 5.4 - 9, 640, i * 5.4 + 3, HH);
-        x.stroke();
-      }
-      tx("#2a1a0e", 930);
-    }
+      };
+    x.fillStyle = top;
+    x.fillRect(0, 0, 256, H);
+    x.save();
+    x.beginPath();
+    x.rect(20, 0, 236, H);
+    x.clip();
+    para(blk, 0, 256, 150, 560, 70);
+    para(lin, 0, 256, 590, 612, 70);
+    para(lin, 0, 256, 1600, 1622, 70);
+    para(blk, 0, 256, 1650, 1790, 70);
+    x.restore();
+    x.fillStyle = bs;
+    x.fillRect(256, 0, 256, H);
+    para(bb, 256, 512, 420, 980, 120);
+    para(lin, 256, 512, 1030, 1110, 120);
+    para(bb, 256, 512, 1500, 1720, 120);
+    x.fillStyle = "#0b0b0d";
+    x.fillRect(0, 0, 8, H);
+    x.fillStyle = "#a9afb5";
+    x.fillRect(8, 0, 12, H);
     this.skTex.needsUpdate = true;
   }
   // pose: flat parameter array, damped toward target
