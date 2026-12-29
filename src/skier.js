@@ -1,5 +1,6 @@
 import * as T from "three";
-import { fx, U, vn } from "./world.js";
+import { fx, U } from "./world.js";
+import { Human, loadHuman } from "./human.js";
 const BL = {
   blending: T.CustomBlending,
   blendSrc: T.SrcAlphaFactor,
@@ -36,8 +37,9 @@ const BM = B.map((b) => basis(b[2].clone().sub(b[1]), b[3]).invert());
 // baked by tools/rider.mjs
 const GEO = {};
 export async function loadRider() {
-  await Promise.all(
-    ["rider", "rider_lo"].map(async (f) => {
+  await Promise.all([
+    loadHuman(),
+    ...["boots"].map(async (f) => {
       const b = await (await fetch("data/" + f + ".bin")).arrayBuffer(),
         n = new DataView(b).getUint32(0, true),
         M = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))),
@@ -60,27 +62,28 @@ export async function loadRider() {
       }
       GEO[f] = G;
     }),
-  );
+  ]);
 }
 export const COL = [
-  0x101114, 0x3a3d43, 0x8d9298, 0xeeeae0, 0x6b4a35, 0xb98a55, 0x7c1f24, 0xd0402a, 0xe8892e, 0xe9c23a, 0x4c6b3c, 0x1f4a3a,
-  0x2a6f8f, 0x1f3f9a, 0x5a3b86, 0xd98aa8,
+  0x0e0f11, 0x2b2e33, 0x6f7378, 0xe4e2dc, 0x4a3b30, 0xb59468, 0x6a1f22, 0xb8442c, 0xd98a3a, 0xc9a93f, 0x44553a, 0x1f3d33,
+  0x2f6a78, 0x1d4fa8, 0x4b3a66, 0xb9857a,
 ];
+// one rider, one cut; the outfits differ in colour only
 export const PARTS = {
   gear: ["Skis", "Snowboard"],
-  top: ["Hoodie", "Knit", "Tee and thermal"],
-  pants: ["Cargo", "Denim", "Camo", "Cord"],
-  head: ["Beanie", "Helmet", "No hat"],
-  eye: ["Shades", "Goggles", "None"],
-  skis: ["Black", "Stripes", "Flame", "Wood"],
+  top: ["Panel jacket"],
+  pants: ["Snow pants"],
+  head: ["Helmet"],
+  eye: ["Goggles"],
+  skis: ["Black", "White", "Slate", "Wood"],
 };
+// tc jacket (13 is the original blue), pc trousers, hc helmet, ac goggle lens and strap
 export const FITS = [
-  { n: "Blackout", top: 0, tc: 0, ac: 3, pants: 1, pc: 12, head: 0, hc: 0, eye: 0, skis: 0 },
-  { n: "Woodland", top: 0, tc: 0, ac: 9, pants: 2, pc: 10, head: 0, hc: 10, eye: 0, skis: 0 },
-  { n: "Knitwear", top: 1, tc: 2, ac: 3, pants: 0, pc: 4, head: 0, hc: 12, eye: 2, skis: 1 },
-  { n: "Skate dad", top: 2, tc: 1, ac: 3, pants: 1, pc: 13, head: 2, hc: 4, eye: 0, skis: 3 },
-  { n: "Contest", top: 0, tc: 7, ac: 0, pants: 0, pc: 0, head: 1, hc: 3, eye: 1, skis: 2 },
-  { n: "Lavender", top: 0, tc: 14, ac: 3, pants: 3, pc: 5, head: 0, hc: 9, eye: 0, skis: 1 },
+  { n: "Original", top: 0, tc: 13, ac: 8, pants: 0, pc: 2, head: 0, hc: 0, eye: 0, skis: 0 },
+  { n: "Night", top: 0, tc: 1, ac: 13, pants: 0, pc: 0, head: 0, hc: 0, eye: 0, skis: 0 },
+  { n: "Pine", top: 0, tc: 11, ac: 9, pants: 0, pc: 5, head: 0, hc: 3, eye: 0, skis: 3 },
+  { n: "Rust", top: 0, tc: 7, ac: 12, pants: 0, pc: 1, head: 0, hc: 0, eye: 0, skis: 2 },
+  { n: "Chalk", top: 0, tc: 13, ac: 3, pants: 0, pc: 3, head: 0, hc: 3, eye: 0, skis: 1 },
 ];
 function skiGeo(bd) {
   const n = 44,
@@ -125,33 +128,6 @@ function skiGeo(bd) {
   g.computeVertexNormals();
   return g;
 }
-let backTex = null;
-function back() {
-  if (backTex) return backTex;
-  const c = document.createElement("canvas");
-  c.width = c.height = 512;
-  const x = c.getContext("2d");
-  x.fillStyle = "#000";
-  x.fillRect(0, 0, 512, 512);
-  x.fillStyle = "#fff";
-  x.textAlign = "center";
-  x.font = "850 92px Fam,Arial";
-  x.fillText("FALL", 256, 330);
-  x.fillText("LINE", 256, 410);
-  x.beginPath();
-  x.moveTo(110, 240);
-  x.lineTo(215, 90);
-  x.lineTo(265, 160);
-  x.lineTo(305, 112);
-  x.lineTo(402, 240);
-  x.lineTo(350, 240);
-  x.lineTo(303, 176);
-  x.lineTo(262, 232);
-  x.lineTo(214, 160);
-  x.lineTo(160, 240);
-  x.fill();
-  return (backTex = new T.CanvasTexture(c));
-}
 // occlusion, cloth sheen and fine weave shared by every rider material
 const RP =
   (sheen, fab, extra = "") =>
@@ -181,60 +157,14 @@ const RP =
   };
 export class Skier {
   constructor(fit = 0, lo = false) {
-    const G = GEO[lo ? "rider_lo" : "rider"];
+    const G = GEO.boots;
     this.root = new T.Group();
     this.bones = B.map(() => {
       const b = new T.Bone();
       this.root.add(b);
       return b;
     });
-    const inv = B.map((b) => new T.Matrix4().makeTranslation(-b[1].x, -b[1].y, -b[1].z));
-    this.uj = { value: new T.Color() };
-    this.up = { value: new T.Color() };
-    this.ua = { value: new T.Color() };
     this.uf = { value: 0 };
-    this.us = { value: new T.Vector2() };
-    const mat = fx(new T.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.95 }), (s) => {
-      RP(".6", true, "uniform vec3 cJ,cP,cA;uniform vec2 uSty;uniform sampler2D tBack;")(s);
-      Object.assign(s.uniforms, {
-        cJ: this.uj,
-        cP: this.up,
-        cA: this.ua,
-        uFlap: this.uf,
-        uSty: this.us,
-        tBack: { value: back() },
-      });
-      s.fragmentShader = s.fragmentShader.replace(
-        "#include <normal_fragment_maps>",
-        `
-   {vec3 p=vP;float ax=abs(p.x),along=(ax-.185)*.69-(p.y-1.42)*.724;bool arm=ax>.235&&p.y>.86&&along>.03;float w=.0017,st=0.;
-   float glove=arm?smoothstep(.498,.501,along):0.,pants=arm?0.:1.-smoothstep(.716,.719,p.y);
-   vec3 c=cJ,bn=vec3(0.);float rib=arm?smoothstep(.452,.456,along):1.-smoothstep(.756,.760,p.y);
-   vec2 q=arm?vec2(along,atan(p.z,(ax-.185)*.724+(p.y-1.42)*.69)*.08):vec2(p.y,atan(p.x,p.z)*.2);
-   if(uSty.x<.5){if(!arm&&p.z<-.03){vec2 u=vec2(.5-p.x*2.7,(p.y-.93)*2.7);if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.&&p.y<1.30)c=mix(c,cA,texture2D(tBack,u).r*.92);}if(!arm&&p.z>0.&&p.x>.05&&p.x<.13&&p.y>1.21&&p.y<1.29)c=mix(c,cA,texture2D(tBack,vec2((p.x-.05)/.08,(p.y-1.21)/.08*.62+.38)).r*.9);if(!arm&&p.z>.10){float k=abs(p.y-.925),wd=.128-.045*smoothstep(.93,1.02,p.y);st+=smoothstep(w,0.,abs(ax-wd+.006))*step(k,.10)+smoothstep(w,0.,abs(p.y-1.022))*step(ax,wd);}if(ax<.05&&p.z>.10&&p.y>1.26&&p.y<1.45&&ax>.024&&ax<.042)c=mix(c,cA,.0);}
-   else if(uSty.x<1.5){vec2 k=q*vec2(105.,105.);float v=abs(sin(k.y*3.1416+floor(k.x)*.0)),h=fract(k.x+.35*abs(sin(k.y*3.1416)));c*=.62+.50*smoothstep(.0,.55,h)*(1.-smoothstep(.75,1.,h))+.12*v;bn.xy+=vec2(cos(k.y*6.2832)*.42,(h-.5)*.7);}
-   else{if(arm&&along>.215){c=cA;st+=smoothstep(w,0.,abs(along-.220));float t=sin(q.y*640.);bn.x+=t*.10;c*=.95+.05*t;}rib=arm?rib:0.;if(!arm&&p.z<-.03&&p.y<1.30&&p.y>.93){vec2 u=vec2(.5-p.x*2.7,(p.y-.93)*2.7);if(u.x>0.&&u.x<1.)c=mix(c,cA,texture2D(tBack,u).r*.85);}}
-   rib*=1.-pants;if(uSty.x>.5&&uSty.x<1.5)bn*=1.-pants;if(rib>.0&&uSty.x<1.5){float t=sin(q.y*(arm?700.:640.));c*=1.-rib*.12*(1.-t);bn.x+=rib*t*.32;}
-   if(!arm&&p.y>1.43&&p.z<-.06)c*=.80;st+=arm?smoothstep(w,0.,abs(along-.02)):smoothstep(w,0.,abs(ax-.200))*step(1.28,p.y);
-   vec3 pc=cP;float ps=uSty.y;vec4 n1=texture2D(uNoise,p.xy*1.1+p.zz*.7),n2=texture2D(uNoise,p.xy*3.7+p.zz*2.9);
-   if(ps>.5&&ps<1.5){float fade=smoothstep(.17,.02,abs(p.y-.66))*.5+smoothstep(.10,.0,abs(p.y-.50))*.55;fade*=smoothstep(-.02,.09,p.z);float tw=sin((p.x+p.y*1.1+p.z)*1500.);pc=mix(vec3(dot(pc,vec3(.33))),pc,.50)*1.05;pc=mix(pc*(.72+.36*n2.x),vec3(.56,.62,.70),fade*(.35+.4*n1.y));pc*=.93+.07*tw;float s1=smoothstep(w,0.,abs(p.z+.004)-.0022)*step(.17,ax);pc=mix(pc,vec3(.62,.36,.13),s1*step(.35,fract(p.y*150.))*.9);}
-   else if(ps>1.5&&ps<2.5){float a=n1.x,b=n1.y,e=n2.x;pc=mix(cP*.75,cP*1.5+.06,smoothstep(.50,.53,a));pc=mix(pc,vec3(.13,.09,.05),smoothstep(.55,.58,b));pc=mix(pc,vec3(.018,.02,.015),smoothstep(.60,.63,e*.55+(1.-a)*.55));pc=mix(pc,vec3(.42,.38,.24),smoothstep(.66,.69,b*.5+e*.6));}
-   else if(ps>2.5){float t=sin(atan(p.x-sign(p.x)*.14,p.z)*70.);pc*=.80+.22*t;if(pants>.5)bn.x+=t*.45;}
-   else{st+=0.;}
-   float sp=smoothstep(w,0.,abs(p.z+.004))*step(.17,ax)+smoothstep(w,0.,abs(p.y-.672))*step(.225,ax)+smoothstep(w,0.,abs(p.y-.135));
-   c=mix(c,pc,pants);st=mix(st,ps>.5&&ps<1.5?0.:sp,pants);
-   c=mix(c,vec3(.020),glove);c=mix(c,vec3(.10,.10,.11),glove*step(abs(along-.512),.008));
-   vec4 b1=texture2D(uBump,p.xy*vec2(2.3,3.1)+p.zz*1.3),wv=texture2D(uBump,p.xy*33.+p.zz*29.);c*=.88+.20*b1.z+.07*(wv.z-.5);c*=1.-.45*clamp(st,0.,1.);
-   c=mix(c,vec3(.86,.90,.95),smoothstep(.22,.09,p.y)*smoothstep(.45,.85,b1.z)*.35);
-   diffuseColor.rgb=c;roughnessFactor=mix(.86,.55,glove);
-   normal=normalize(normal+vec3((b1.xy-.5)*.20+(wv.xy-.5)*.22,0.)+bn*.55*(1.-glove)*smoothstep(9.,2.5,length(vViewPosition)));}`,
-      );
-    });
-    const bm = (this.body = new T.SkinnedMesh(G.body, mat));
-    bm.frustumCulled = false;
-    bm.castShadow = bm.receiveShadow = true;
-    this.root.add(bm);
-    bm.bind(new T.Skeleton(this.bones, inv), new T.Matrix4());
     const flap = { value: 0 },
       std = (c, r = 0.5, m = 0, sh = ".25") =>
         fx(new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m }), (s) => {
@@ -256,29 +186,8 @@ export class Skier {
     this.root.add(hd);
     const blk = std(0x121316, 0.55),
       blk2 = pl(0x121316, 0.5);
-    this.helm = std(0xf2f2ef, 0.32);
-    this.buff = std(0x333333, 0.9, 0, ".5");
-    const lens = std(0xff7a22, 0.05, 1),
-      sh = std(0x0b0b0d, 0.08, 0.6);
-    lens.envMapIntensity = 1.7;
-    sh.envMapIntensity = 1.4;
-    this.skin = std(0xb97f5f, 0.55, 0, ".4");
-    this.hair = std(0x3a2417, 0.75, 0, ".5");
-    this.knit = std(0x222222, 0.95, 0, ".8");
-    const M = (this.hm = {});
-    for (const [k, m] of [
-      ["face", this.skin],
-      ["hair", this.hair],
-      ["beanie", this.knit],
-      ["helmet", this.helm],
-      ["pads", blk],
-      ["buff", this.buff],
-      ["strap", this.accent],
-      ["frame", blk],
-      ["lens", lens],
-      ["shades", sh],
-    ])
-      M[k] = add(hd, G[k], m);
+    // the hat that a fall can knock off belongs to the old riders; helmets stay on
+    this.hm = { beanie: new T.Mesh(new T.BufferGeometry(), blk) };
     // skis, boots, bindings
     this.flex = { value: new T.Vector2() };
     this.fv = new T.Vector2();
@@ -348,6 +257,8 @@ export class Skier {
       return g;
     });
     this.pose = null;
+    this.human = new Human(this, lo);
+    this.human.u.uFl = this.uf;
     this.setFit(fit);
     this.hv = [V(0, 0, 0), V(0, 0, 0)];
   }
@@ -356,27 +267,15 @@ export class Skier {
     for (const o of this.skP) o.visible = !this.bd;
     for (const o of this.bdP) o.visible = this.bd;
     for (const o of this.poles) o.visible = !this.bd;
-    const c = (i) => COL[i];
-    this.uj.value.set(c(l.tc));
-    this.up.value.set(c(l.pc));
-    this.ua.value.set(c(l.ac));
-    this.us.value.set(l.top, l.pants);
-    this.knit.color.set(c(l.hc));
-    this.helm.color.set(c(l.hc));
-    this.hair.color.set(l.head == 2 ? c(l.hc) : 0x2c1a10);
-    this.accent.color.set(c(l.ac));
+    const c = (i) => new T.Color(COL[i] ?? COL[0]),
+      h = this.human,
+      j = c(l.tc);
+    // the original blue keeps its own texture; other colours replace only the blue panels
+    h.u.cJ.value.set(j.r, j.g, j.b, l.tc == 13 ? 0 : 1);
+    h.u.cP.value.copy(c(l.pc));
+    h.mat.helmet.color.copy(c(l.hc));
+    h.mat.lens.color.copy(c(l.ac)).lerp(new T.Color(0xffffff), 0.12);
     this.acc2.color.set(0x2a2d32);
-    this.buff.color.set(c(l.pc)).lerp(new T.Color(0x222222), 0.4);
-    const M = this.hm;
-    M.beanie.visible = l.head == 0;
-    M.helmet.visible = M.pads.visible = l.head == 1;
-    M.hair.visible = l.head != 1;
-    M.buff.visible = l.head == 1;
-    M.shades.visible = l.eye == 0;
-    M.frame.visible = M.lens.visible = M.strap.visible = l.eye == 1;
-    const k = l.head == 1 ? 1 : l.head == 0 ? 0.945 : 0.86;
-    M.strap.scale.set(k, 1, k);
-    M.strap.position.y = 0;
     const x = this.cv.getContext("2d"),
       W = 64,
       HH = 1024;
