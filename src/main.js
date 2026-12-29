@@ -1,324 +1,3668 @@
-import * as T from 'three';
-import {EffectComposer} from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import {RenderPass} from 'three/examples/jsm/postprocessing/RenderPass.js';
-import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import {ShaderPass} from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import {LightPass} from './post.js';
-import {World,U,initTextures,loadTex,softShadows,fx,vn} from './world.js';
-import {Skier,FITS,COL,PARTS,loadRider,skyMat,Spray,snowfall,Track} from './skier.js';
-import {Input,Link,Sound,Native} from './io.js';
-const $=i=>document.getElementById(i),cl=(x,a=0,b=1)=>x<a?a:x>b?b:x,lerp=(a,b,t)=>a+(b-a)*t,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),wrap=a=>{a=(a+Math.PI)%(2*Math.PI);return a<0?a+Math.PI:a-Math.PI},damp=(k,dt)=>1-Math.exp(-k*dt);
-const store={get(k,d){try{return JSON.parse(localStorage.getItem('fl.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('fl.'+k,JSON.stringify(v))}catch{}}};
-import {Replay} from './replay.js';
-import {Ragdoll} from './ragdoll.js';
-import {PARKS} from './parks.js';
-const SKY={
- day:{n:'Midday',el:36,az:-38,sun:[1,.95,.86],si:4.7,z:[.018,.13,.47],m:[.09,.36,.74],h:[.50,.75,.92],c:[1.05,1.05,1.08],s:[1,.88,.66],env:.72,fog:1/17000,fs:[.95,.92,.85],cl:.50,snow:0,ex:.74,vol:.00005,night:0,wind:.35},
- teal:{n:'Morning',el:25,az:-58,sun:[1,.80,.60],si:5.8,z:[.018,.14,.36],m:[.13,.42,.62],h:[.86,.72,.62],c:[1.15,.80,.70],s:[1,.66,.40],env:.72,fog:1/16000,fs:[1.05,.74,.52],cl:.56,snow:0,ex:.96,vol:.00011,night:0,wind:.3},
- sunset:{n:'Sunset',el:11,az:14,sun:[1,.60,.38],si:6.0,z:[.035,.075,.25],m:[.26,.24,.44],h:[1.05,.52,.36],c:[1.30,.66,.52],s:[1,.50,.24],env:.76,fog:1/13000,fs:[1.10,.50,.30],cl:.58,snow:0,ex:.92,vol:.00009,night:0,wind:.3},
- violet:{n:'Dusk',el:24,az:-105,sun:[1,.62,.46],si:5.8,z:[.06,.11,.29],m:[.30,.33,.50],h:[.95,.62,.60],c:[.92,.74,.86],s:[.95,.52,.42],env:.82,fog:1/16000,fs:[.95,.52,.55],cl:.54,snow:0,ex:1.12,vol:.0001,night:0,wind:.3},
- haze:{n:'Pink haze',el:14,az:6,sun:[1,.60,.50],si:3.4,z:[.82,.42,.48],m:[.95,.46,.52],h:[1.02,.52,.55],c:[1.05,.6,.62],s:[1,.5,.4],env:.85,fog:1/520,fs:[1.3,.72,.62],cl:.2,snow:0,ex:.98,vol:.0006,night:0,wind:.6},
- night:{n:'Night',el:40,az:30,sun:[.50,.66,1],si:.85,z:[.004,.007,.030],m:[.007,.012,.045],h:[.016,.026,.075],c:[.05,.06,.11],s:[.08,.11,.2],env:.8,fog:1/9000,fs:[.03,.05,.1],cl:.36,snow:0,ex:1.7,vol:.0003,night:1,wind:.25},
- storm:{n:'Snowfall',el:40,az:20,sun:[.86,.92,1],si:1.05,z:[.42,.48,.55],m:[.50,.56,.63],h:[.62,.68,.75],c:[.7,.75,.8],s:[.4,.4,.4],env:1.25,fog:1/520,fs:[.70,.75,.80],cl:.98,snow:1,ex:.92,vol:.0011,night:0,wind:1.6}};
-const QS={low:{hp:640,ms:2,sh:1024,near:110,nr:42,far:620,lod:1.05,tstep:9,bloom:0,spray:900,farn:256,gi:192,sh2:1024,L:null,npc:2,soft:0},medium:{hp:900,ms:4,sh:2048,near:260,nr:66,far:1500,lod:1.35,tstep:7.6,bloom:1,spray:1800,farn:320,gi:256,sh2:1024,L:{ao:6,vol:7,ssr:0},npc:3,soft:0},high:{hp:1080,ms:4,sh:2048,near:340,nr:80,far:1600,lod:1.7,tstep:6.8,bloom:1,spray:3200,farn:512,gi:384,sh2:2048,L:{ao:12,vol:14,ssr:20,hq:1},npc:5,soft:16},ultra:{hp:1600,ms:4,sh:4096,near:520,nr:110,far:2300,lod:2.2,tstep:6.4,bloom:1,spray:5000,farn:640,gi:512,sh2:4096,L:{ao:20,vol:26,ssr:34,hq:1},npc:6,soft:20}};
-const mob=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
-const S={place:store.get('park','cloudline'),spot:0,sky:null,q:store.get('q',mob?'medium':'high'),look:{gear:0,...FITS[0],...store.get('look',{})},snd:store.get('snd',true),cam:store.get('cam',0),mus:store.get('mus',true),ov:store.get('ov2',false),state:'boot'};if(!PARKS[S.place])S.place='cloudline';
-const qp=new URLSearchParams(location.search);if(qp.get('q'))S.q=qp.get('q');if(qp.get('sky'))S.sky=qp.get('sky');if(qp.get('place'))S.place=qp.get('place');
-const Q={...QS[S.q]||QS.medium};
+import * as T from "three";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { LightPass } from "./post.js";
+import { World, U, initTextures, loadTex, softShadows, fx, vn } from "./world.js";
+import { Skier, FITS, COL, PARTS, loadRider, skyMat, Spray, snowfall, Track } from "./skier.js";
+import { Input, Link, Sound, Native } from "./io.js";
+const $ = (i) => document.getElementById(i),
+  cl = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x),
+  lerp = (a, b, t) => a + (b - a) * t,
+  V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z),
+  wrap = (a) => {
+    a = (a + Math.PI) % (2 * Math.PI);
+    return a < 0 ? a + Math.PI : a - Math.PI;
+  },
+  damp = (k, dt) => 1 - Math.exp(-k * dt);
+const store = {
+  get(k, d) {
+    try {
+      return JSON.parse(localStorage.getItem("fl." + k)) ?? d;
+    } catch {
+      return d;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem("fl." + k, JSON.stringify(v));
+    } catch {}
+  },
+};
+import { Replay } from "./replay.js";
+import { Ragdoll } from "./ragdoll.js";
+import { PARKS } from "./parks.js";
+const SKY = {
+  day: {
+    n: "Midday",
+    el: 36,
+    az: -38,
+    sun: [1, 0.95, 0.86],
+    si: 4.7,
+    z: [0.018, 0.13, 0.47],
+    m: [0.09, 0.36, 0.74],
+    h: [0.5, 0.75, 0.92],
+    c: [1.05, 1.05, 1.08],
+    s: [1, 0.88, 0.66],
+    env: 0.72,
+    fog: 1 / 17000,
+    fs: [0.95, 0.92, 0.85],
+    cl: 0.5,
+    snow: 0,
+    ex: 0.74,
+    vol: 0.00005,
+    night: 0,
+    wind: 0.35,
+  },
+  teal: {
+    n: "Morning",
+    el: 25,
+    az: -58,
+    sun: [1, 0.8, 0.6],
+    si: 5.8,
+    z: [0.018, 0.14, 0.36],
+    m: [0.13, 0.42, 0.62],
+    h: [0.86, 0.72, 0.62],
+    c: [1.15, 0.8, 0.7],
+    s: [1, 0.66, 0.4],
+    env: 0.72,
+    fog: 1 / 16000,
+    fs: [1.05, 0.74, 0.52],
+    cl: 0.56,
+    snow: 0,
+    ex: 0.96,
+    vol: 0.00011,
+    night: 0,
+    wind: 0.3,
+  },
+  sunset: {
+    n: "Sunset",
+    el: 11,
+    az: 14,
+    sun: [1, 0.6, 0.38],
+    si: 6.0,
+    z: [0.035, 0.075, 0.25],
+    m: [0.26, 0.24, 0.44],
+    h: [1.05, 0.52, 0.36],
+    c: [1.3, 0.66, 0.52],
+    s: [1, 0.5, 0.24],
+    env: 0.76,
+    fog: 1 / 13000,
+    fs: [1.1, 0.5, 0.3],
+    cl: 0.58,
+    snow: 0,
+    ex: 0.92,
+    vol: 0.00009,
+    night: 0,
+    wind: 0.3,
+  },
+  violet: {
+    n: "Dusk",
+    el: 24,
+    az: -105,
+    sun: [1, 0.62, 0.46],
+    si: 5.8,
+    z: [0.06, 0.11, 0.29],
+    m: [0.3, 0.33, 0.5],
+    h: [0.95, 0.62, 0.6],
+    c: [0.92, 0.74, 0.86],
+    s: [0.95, 0.52, 0.42],
+    env: 0.82,
+    fog: 1 / 16000,
+    fs: [0.95, 0.52, 0.55],
+    cl: 0.54,
+    snow: 0,
+    ex: 1.12,
+    vol: 0.0001,
+    night: 0,
+    wind: 0.3,
+  },
+  haze: {
+    n: "Pink haze",
+    el: 14,
+    az: 6,
+    sun: [1, 0.6, 0.5],
+    si: 3.4,
+    z: [0.82, 0.42, 0.48],
+    m: [0.95, 0.46, 0.52],
+    h: [1.02, 0.52, 0.55],
+    c: [1.05, 0.6, 0.62],
+    s: [1, 0.5, 0.4],
+    env: 0.85,
+    fog: 1 / 520,
+    fs: [1.3, 0.72, 0.62],
+    cl: 0.2,
+    snow: 0,
+    ex: 0.98,
+    vol: 0.0006,
+    night: 0,
+    wind: 0.6,
+  },
+  night: {
+    n: "Night",
+    el: 40,
+    az: 30,
+    sun: [0.5, 0.66, 1],
+    si: 0.85,
+    z: [0.004, 0.007, 0.03],
+    m: [0.007, 0.012, 0.045],
+    h: [0.016, 0.026, 0.075],
+    c: [0.05, 0.06, 0.11],
+    s: [0.08, 0.11, 0.2],
+    env: 0.8,
+    fog: 1 / 9000,
+    fs: [0.03, 0.05, 0.1],
+    cl: 0.36,
+    snow: 0,
+    ex: 1.7,
+    vol: 0.0003,
+    night: 1,
+    wind: 0.25,
+  },
+  storm: {
+    n: "Snowfall",
+    el: 40,
+    az: 20,
+    sun: [0.86, 0.92, 1],
+    si: 1.05,
+    z: [0.42, 0.48, 0.55],
+    m: [0.5, 0.56, 0.63],
+    h: [0.62, 0.68, 0.75],
+    c: [0.7, 0.75, 0.8],
+    s: [0.4, 0.4, 0.4],
+    env: 1.25,
+    fog: 1 / 520,
+    fs: [0.7, 0.75, 0.8],
+    cl: 0.98,
+    snow: 1,
+    ex: 0.92,
+    vol: 0.0011,
+    night: 0,
+    wind: 1.6,
+  },
+};
+const QS = {
+  low: {
+    hp: 640,
+    ms: 2,
+    sh: 1024,
+    near: 110,
+    nr: 42,
+    far: 620,
+    lod: 1.05,
+    tstep: 9,
+    bloom: 0,
+    spray: 900,
+    farn: 256,
+    gi: 192,
+    sh2: 1024,
+    L: null,
+    npc: 2,
+    soft: 0,
+  },
+  medium: {
+    hp: 900,
+    ms: 4,
+    sh: 2048,
+    near: 260,
+    nr: 66,
+    far: 1500,
+    lod: 1.35,
+    tstep: 7.6,
+    bloom: 1,
+    spray: 1800,
+    farn: 320,
+    gi: 256,
+    sh2: 1024,
+    L: { ao: 6, vol: 7, ssr: 0 },
+    npc: 3,
+    soft: 0,
+  },
+  high: {
+    hp: 1080,
+    ms: 4,
+    sh: 2048,
+    near: 340,
+    nr: 80,
+    far: 1600,
+    lod: 1.7,
+    tstep: 6.8,
+    bloom: 1,
+    spray: 3200,
+    farn: 512,
+    gi: 384,
+    sh2: 2048,
+    L: { ao: 12, vol: 14, ssr: 20, hq: 1 },
+    npc: 5,
+    soft: 16,
+  },
+  ultra: {
+    hp: 1600,
+    ms: 4,
+    sh: 4096,
+    near: 520,
+    nr: 110,
+    far: 2300,
+    lod: 2.2,
+    tstep: 6.4,
+    bloom: 1,
+    spray: 5000,
+    farn: 640,
+    gi: 512,
+    sh2: 4096,
+    L: { ao: 20, vol: 26, ssr: 34, hq: 1 },
+    npc: 6,
+    soft: 20,
+  },
+};
+const mob =
+  /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+const S = {
+  place: store.get("park", "cloudline"),
+  spot: 0,
+  sky: null,
+  q: store.get("q", mob ? "medium" : "high"),
+  look: { gear: 0, ...FITS[0], ...store.get("look", {}) },
+  snd: store.get("snd", true),
+  cam: store.get("cam", 0),
+  mus: store.get("mus", true),
+  ov: store.get("ov2", false),
+  state: "boot",
+};
+if (!PARKS[S.place]) S.place = "cloudline";
+const qp = new URLSearchParams(location.search);
+if (qp.get("q")) S.q = qp.get("q");
+if (qp.get("sky")) S.sky = qp.get("sky");
+if (qp.get("place")) S.place = qp.get("place");
+const Q = { ...(QS[S.q] || QS.medium) };
 // ---------- renderer ----------
-const R=new T.WebGLRenderer({canvas:$('c'),antialias:false,powerPreference:'high-performance',stencil:false});R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.toneMapping=T.NoToneMapping;R.outputColorSpace=T.LinearSRGBColorSpace;
-const scene=new T.Scene();scene.fog=new T.FogExp2(0xffffff,1e-5);const cam=new T.PerspectiveCamera(62,1,.12,60000);
-const sun=new T.DirectionalLight(0xffffff,4);sun.castShadow=true;sun.shadow.mapSize.set(Q.sh,Q.sh);const SR=34;Object.assign(sun.shadow.camera,{left:-SR,right:SR,top:SR,bottom:-SR,near:1,far:420});sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;sun.shadow.radius=2.2;scene.add(sun,sun.target);const sun2=new T.DirectionalLight(0xffffff,0);sun2.castShadow=true;sun2.shadow.mapSize.set(Q.sh2,Q.sh2);const SR2=190;Object.assign(sun2.shadow.camera,{left:-SR2,right:SR2,top:SR2,bottom:-SR2,near:1,far:1100});sun2.shadow.bias=-.0009;sun2.shadow.normalBias=.35;sun2.shadow.autoUpdate=false;sun2.shadow.needsUpdate=true;scene.add(sun2,sun2.target);const s2at=V(1e9,0,0);
-softShadows(Q.soft);initTextures();const skm=skyMat(),dome=new T.Mesh(new T.SphereGeometry(100,48,32),skm);dome.frustumCulled=false;dome.renderOrder=5;scene.add(dome);
-const snowp=snowfall(mob?2200:5000);scene.add(snowp);const world=new World(scene,Q);world.initTrees(R);
-const spray=new Spray(scene,Q.spray),trL=new Track(scene),trR=new Track(scene);let sk=null;
-const input=new Input(),snd=new Sound();snd.on=S.snd;snd.mus=S.mus;
-const rt=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:Q.ms});const comp=new EffectComposer(R,rt);comp.renderToScreen=true;const rpass=new RenderPass(scene,cam);comp.addPass(rpass);let lp=null;if(Q.L){for(const t of[comp.renderTarget1,comp.renderTarget2]){t.depthTexture=new T.DepthTexture(4,4,T.UnsignedIntType)}lp=new LightPass(cam,Q.L);lp.lights=[sun,sun2];comp.addPass(lp)}
-const bloom=new UnrealBloomPass(new T.Vector2(256,256),.22,.55,1.15);bloom.enabled=!!Q.bloom;comp.addPass(bloom);
-const fin=new ShaderPass({uniforms:{tDiffuse:{value:null},uEx:{value:1},uSp:{value:0},uSunP:{value:new T.Vector3()},uSunC:{value:new T.Color()},uT:{value:0},uA:{value:1},uN:{value:0},uFl:{value:0},uPx:{value:new T.Vector2(.001,.001)},uShp:{value:.5}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`varying vec2 u;uniform sampler2D tDiffuse;uniform float uEx,uSp,uT,uA,uN,uFl,uShp;uniform vec2 uPx;uniform vec3 uSunP,uSunC;
+const R = new T.WebGLRenderer({ canvas: $("c"), antialias: false, powerPreference: "high-performance", stencil: false });
+R.shadowMap.enabled = true;
+R.shadowMap.type = T.PCFSoftShadowMap;
+R.toneMapping = T.NoToneMapping;
+R.outputColorSpace = T.LinearSRGBColorSpace;
+const scene = new T.Scene();
+scene.fog = new T.FogExp2(0xffffff, 1e-5);
+const cam = new T.PerspectiveCamera(62, 1, 0.12, 60000);
+const sun = new T.DirectionalLight(0xffffff, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(Q.sh, Q.sh);
+const SR = 34;
+Object.assign(sun.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 1, far: 420 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.05;
+sun.shadow.radius = 2.2;
+scene.add(sun, sun.target);
+const sun2 = new T.DirectionalLight(0xffffff, 0);
+sun2.castShadow = true;
+sun2.shadow.mapSize.set(Q.sh2, Q.sh2);
+const SR2 = 190;
+Object.assign(sun2.shadow.camera, { left: -SR2, right: SR2, top: SR2, bottom: -SR2, near: 1, far: 1100 });
+sun2.shadow.bias = -0.0009;
+sun2.shadow.normalBias = 0.35;
+sun2.shadow.autoUpdate = false;
+sun2.shadow.needsUpdate = true;
+scene.add(sun2, sun2.target);
+const s2at = V(1e9, 0, 0);
+softShadows(Q.soft);
+initTextures();
+const skm = skyMat(),
+  dome = new T.Mesh(new T.SphereGeometry(100, 48, 32), skm);
+dome.frustumCulled = false;
+dome.renderOrder = 5;
+scene.add(dome);
+const snowp = snowfall(mob ? 2200 : 5000);
+scene.add(snowp);
+const world = new World(scene, Q);
+world.initTrees(R);
+const spray = new Spray(scene, Q.spray),
+  trL = new Track(scene),
+  trR = new Track(scene);
+let sk = null;
+const input = new Input(),
+  snd = new Sound();
+snd.on = S.snd;
+snd.mus = S.mus;
+const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: Q.ms });
+const comp = new EffectComposer(R, rt);
+comp.renderToScreen = true;
+const rpass = new RenderPass(scene, cam);
+comp.addPass(rpass);
+let lp = null;
+if (Q.L) {
+  for (const t of [comp.renderTarget1, comp.renderTarget2]) {
+    t.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType);
+  }
+  lp = new LightPass(cam, Q.L);
+  lp.lights = [sun, sun2];
+  comp.addPass(lp);
+}
+const bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.22, 0.55, 1.15);
+bloom.enabled = !!Q.bloom;
+comp.addPass(bloom);
+const fin = new ShaderPass({
+  uniforms: {
+    tDiffuse: { value: null },
+    uEx: { value: 1 },
+    uSp: { value: 0 },
+    uSunP: { value: new T.Vector3() },
+    uSunC: { value: new T.Color() },
+    uT: { value: 0 },
+    uA: { value: 1 },
+    uN: { value: 0 },
+    uFl: { value: 0 },
+    uPx: { value: new T.Vector2(0.001, 0.001) },
+    uShp: { value: 0.5 },
+  },
+  vertexShader: "varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}",
+  fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse;uniform float uEx,uSp,uT,uA,uN,uFl,uShp;uniform vec2 uPx;uniform vec3 uSunP,uSunC;
 vec3 aces(vec3 x){const mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);x=a*x;x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.4329510)+.238081);return clamp(b*x,0.,1.);}
 void main(){vec2 d=u-.5;float r2=dot(d,d);vec3 c=texture2D(tDiffuse,u).rgb;
 {vec3 a=texture2D(tDiffuse,u+vec2(uPx.x,0.)).rgb,b=texture2D(tDiffuse,u-vec2(uPx.x,0.)).rgb,e=texture2D(tDiffuse,u+vec2(0.,uPx.y)).rgb,f=texture2D(tDiffuse,u-vec2(0.,uPx.y)).rgb;vec3 lo=min(c,min(min(a,b),min(e,f))),hi=max(c,max(max(a,b),max(e,f)));c=clamp(c+(c-(a+b+e+f)*.25)*uShp,lo*.92,hi*1.08);}
 if(uSp>.01){float k=uSp*smoothstep(.09,.5,r2)*.024;for(int i=1;i<6;i++)c+=texture2D(tDiffuse,u-d*k*float(i)).rgb;c/=6.;}
 if(uSunP.z>0.){vec2 s=uSunP.xy-u;vec3 g=vec3(0.);float n=fract(sin(dot(u,vec2(12.9898,78.233))+uT)*43758.5);for(int i=0;i<10;i++){vec3 q=texture2D(tDiffuse,clamp(u+s*(float(i)+n)/10.*.85,0.,1.)).rgb;g+=max(min(q,vec3(9.))-1.6,0.)*(1.-float(i)*.06);}vec2 a=s*vec2(uA,1.);c+=g*.028*uSunC*exp(-dot(a,a)*2.2)*uSunP.z;}
 if(uSunP.z>0.&&uSunP.x>0.&&uSunP.x<1.&&uSunP.y>0.&&uSunP.y<1.){float vis=smoothstep(2.5,8.,dot(texture2D(tDiffuse,uSunP.xy).rgb,vec3(.33)));vec2 q=(u-uSunP.xy)*vec2(uA,1.);float rr=length(q),an=atan(q.y,q.x);float st=pow(abs(cos(an*3.+.4)),60.)*exp(-rr*9.)+pow(abs(cos(an*7.+1.)),90.)*exp(-rr*16.)*.7;c+=uSunC*vis*(st*2.2+exp(-rr*26.)*1.6);}
-c*=uEx;c=aces(c);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.14);c=mix(c,c*c*(3.-2.*c),.42);c=mix(c*vec3(.95,.99,1.06),c*vec3(1.03,1.005,.965),smoothstep(.15,.85,l));c*=1.-r2*.42;c=pow(max(c,0.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23))+uT)*43758.5)-.5)/170.;gl_FragColor=vec4(c+uFl,1.);}`});comp.addPass(fin);
+c*=uEx;c=aces(c);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.14);c=mix(c,c*c*(3.-2.*c),.42);c=mix(c*vec3(.95,.99,1.06),c*vec3(1.03,1.005,.965),smoothstep(.15,.85,l));c*=1.-r2*.42;c=pow(max(c,0.),vec3(1./2.2));c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23))+uT)*43758.5)-.5)/170.;gl_FragColor=vec4(c+uFl,1.);}`,
+});
+comp.addPass(fin);
 // the canvas always matches the panel; only the 3D buffer behind it scales, then gets sharpened
-let dyn=1,eco=0;function resize(){const w=innerWidth,h=innerHeight,m=Math.min(w,h),d=devicePixelRatio||1,pc=Math.min(d,Math.max(1080,Q.hp)/m),p=Math.min(pc,Q.hp/m)*dyn;R.setPixelRatio(pc);R.setSize(w,h,false);comp.setPixelRatio(p);comp.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();spray.m.material.uniforms.uH.value=snowp.material.uniforms.uH.value=h*p;fin.uniforms.uA.value=w/h;fin.uniforms.uPx.value.set(1/(w*p),1/(h*p));fin.uniforms.uShp.value=lerp(.85,.45,cl((p/pc-.6)/.4))}addEventListener('resize',resize);resize();
+let dyn = 1,
+  eco = 0;
+function resize() {
+  const w = innerWidth,
+    h = innerHeight,
+    m = Math.min(w, h),
+    d = devicePixelRatio || 1,
+    pc = Math.min(d, Math.max(1080, Q.hp) / m),
+    p = Math.min(pc, Q.hp / m) * dyn;
+  R.setPixelRatio(pc);
+  R.setSize(w, h, false);
+  comp.setPixelRatio(p);
+  comp.setSize(w, h);
+  cam.aspect = w / h;
+  cam.updateProjectionMatrix();
+  spray.m.material.uniforms.uH.value = snowp.material.uniforms.uH.value = h * p;
+  fin.uniforms.uA.value = w / h;
+  fin.uniforms.uPx.value.set(1 / (w * p), 1 / (h * p));
+  fin.uniforms.uShp.value = lerp(0.85, 0.45, cl((p / pc - 0.6) / 0.4));
+}
+addEventListener("resize", resize);
+resize();
 // night: headlamp plus the nearest floodlights
-const NL=Q.L?(Q.L.hq?5:3):2,lamp=new T.SpotLight(0xfff0d8,0,60,.62,.65,1.4),pls=Array.from({length:NL},()=>new T.PointLight(0xffc98a,0,46,1.5));lamp.visible=false;scene.add(lamp,lamp.target);for(const p of pls){p.visible=false;scene.add(p)}function setNight(n){lamp.visible=!!n;for(const p of pls)p.visible=!!n;lamp.intensity=60*cl(n*1.6);if(world.lampH)world.lampH.material.emissiveIntensity=9*n}
-let env=null;const pm=new T.PMREMGenerator(R);
-let SN=SKY.day;for(const k in SKY)SKY[k].k=k;
-const DC={h:16.6,last:0,ev:0,busy:false,w:null,sun:null},DK=[[0,'night'],[4.9,'night'],[6.1,'teal'],[8.6,'day'],[15.8,'day'],[17.9,'sunset'],[19.0,'violet'],[20.3,'night'],[24,'night']];
-function mixSky(h){let i=0;while(i<DK.length-2&&h>=DK[i+1][0])i++;const A=SKY[DK[i][1]],B=SKY[DK[i+1][1]],k=cl((h-DK[i][0])/(DK[i+1][0]-DK[i][0])),o={};for(const n in A)o[n]=typeof A[n]=='number'?lerp(A[n],B[n],k):Array.isArray(A[n])?A[n].map((v,j)=>lerp(v,B[n][j],k)):(k<.5?A:B)[n];const day=h>5.3&&h<19.7,u=day?(h-5.3)/14.4:((h+4.3)%24)/9.6,edge=cl(Math.min(u,1-u)*(day?14:9));o.el=Math.max(2.5,(day?43:46)*Math.sin(Math.PI*u));o.az=day?lerp(-98,64,u):lerp(-60,70,u);o.sun=day?o.sun:SKY.night.sun;o.si=(day?lerp(5.2,4.2,cl(o.el/30)):.85)*edge*edge*(3-2*edge);o.night=day?cl(1-(o.el-1)/9)*.6*(h>12||h<7?1:0):1;o.k='cycle';return o}
-function applySky(k){S.sky=k;store.set('sky',k);if(k=='cycle'){DC.sun=null;setSky(mixSky(DC.h),'cycle',1);return}setSky(SKY[k]||SKY.day,k,1)}
+const NL = Q.L ? (Q.L.hq ? 5 : 3) : 2,
+  lamp = new T.SpotLight(0xfff0d8, 0, 60, 0.62, 0.65, 1.4),
+  pls = Array.from({ length: NL }, () => new T.PointLight(0xffc98a, 0, 46, 1.5));
+lamp.visible = false;
+scene.add(lamp, lamp.target);
+for (const p of pls) {
+  p.visible = false;
+  scene.add(p);
+}
+function setNight(n) {
+  lamp.visible = !!n;
+  for (const p of pls) p.visible = !!n;
+  lamp.intensity = 60 * cl(n * 1.6);
+  if (world.lampH) world.lampH.material.emissiveIntensity = 9 * n;
+}
+let env = null;
+const pm = new T.PMREMGenerator(R);
+let SN = SKY.day;
+for (const k in SKY) SKY[k].k = k;
+const DC = { h: 16.6, last: 0, ev: 0, busy: false, w: null, sun: null },
+  DK = [
+    [0, "night"],
+    [4.9, "night"],
+    [6.1, "teal"],
+    [8.6, "day"],
+    [15.8, "day"],
+    [17.9, "sunset"],
+    [19.0, "violet"],
+    [20.3, "night"],
+    [24, "night"],
+  ];
+function mixSky(h) {
+  let i = 0;
+  while (i < DK.length - 2 && h >= DK[i + 1][0]) i++;
+  const A = SKY[DK[i][1]],
+    B = SKY[DK[i + 1][1]],
+    k = cl((h - DK[i][0]) / (DK[i + 1][0] - DK[i][0])),
+    o = {};
+  for (const n in A)
+    o[n] =
+      typeof A[n] == "number"
+        ? lerp(A[n], B[n], k)
+        : Array.isArray(A[n])
+          ? A[n].map((v, j) => lerp(v, B[n][j], k))
+          : (k < 0.5 ? A : B)[n];
+  const day = h > 5.3 && h < 19.7,
+    u = day ? (h - 5.3) / 14.4 : ((h + 4.3) % 24) / 9.6,
+    edge = cl(Math.min(u, 1 - u) * (day ? 14 : 9));
+  o.el = Math.max(2.5, (day ? 43 : 46) * Math.sin(Math.PI * u));
+  o.az = day ? lerp(-98, 64, u) : lerp(-60, 70, u);
+  o.sun = day ? o.sun : SKY.night.sun;
+  o.si = (day ? lerp(5.2, 4.2, cl(o.el / 30)) : 0.85) * edge * edge * (3 - 2 * edge);
+  o.night = day ? cl(1 - (o.el - 1) / 9) * 0.6 * (h > 12 || h < 7 ? 1 : 0) : 1;
+  o.k = "cycle";
+  return o;
+}
+function applySky(k) {
+  S.sky = k;
+  store.set("sky", k);
+  if (k == "cycle") {
+    DC.sun = null;
+    setSky(mixSky(DC.h), "cycle", 1);
+    return;
+  }
+  setSky(SKY[k] || SKY.day, k, 1);
+}
 // the world keeps turning: colours every frame, reflections and traced shadows in the background
-function cycleTick(dt){if(S.sky!='cycle')return;DC.h=(DC.h+dt*24/780)%24;if((DC.last+=dt)<.2)return;DC.last=0;setSky(mixSky(DC.h),'cycle',0);if((DC.ev+=.2)>4){DC.ev=0;envSky()}const v=U.uSun.value;if(DC.w&&!DC.busy&&(!DC.sun||DC.sun.angleTo(v)>.035)){DC.busy=true;DC.sun=v.clone();DC.w.postMessage({sun:v.toArray()})}}
-function bakeInit(){if(!DC.w){try{DC.w=new Worker('bake.js')}catch{return}DC.w.onmessage=e=>{DC.busy=false;if(S.sky!='cycle'||DC.id!=S.place)return;const{a,b}=e.data,M=world.M,Q2=world.Qd;for(let i=0,j=0;i<a.length;i++,j+=4){M[j+3]=a[i];Q2[j+1]=b[i]}U.uMask.value.needsUpdate=true;U.uNrm.value.needsUpdate=true}}DC.id=S.place;DC.busy=false;DC.w.postMessage({H:world.HS,N:world.N,S:world.S,n:world.q.gi})}
-function setSky(s,k,full){SN=s;const e=s.el*Math.PI/180,a=s.az*Math.PI/180+Math.PI;U.uSun.value.set(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e)).normalize();sun.color.setRGB(...s.sun);sun.intensity=s.si;U.uSunCol.value.setRGB(...s.sun).multiplyScalar(s.si/4);U.uFogSun.value.setRGB(...s.fs);U.uNight.value=s.night;U.uWind.value=s.wind;U.uCloud.value=k=='day'?.5:k=='storm'||k=='haze'?0:.35;setNight(k=='cycle'?Math.max(.001,s.night):s.night);scene.fog.color.setRGB(...s.h);scene.fog.density=s.fog;const u=skm.uniforms;u.cZ.value.setRGB(...s.z);u.cM.value.setRGB(...s.m);u.cC.value.setRGB(...s.c);u.cH.value.setRGB(...s.h);u.cS.value.setRGB(...s.s);u.uCl.value=s.cl;u.uStar.value=s.night;u.uDisc.value=0;fin.uniforms.uEx.value=s.ex;fin.uniforms.uSunC.value.setRGB(...s.s).multiplyScalar(k=='storm'?0:k=='sunset'?.22:lp?.5:1);if(lp){lp.a.uniforms.uDen.value=s.vol;lp.a.uniforms.uVC.value.setRGB(...s.sun).multiplyScalar(s.si);lp.b.uniforms.uK.value=k=='storm'?.2:1}if(full)s2at.x=1e9;spray.m.material.uniforms.uAmb.value.setRGB(...s.h).multiplyScalar(.7).addScalar(s.night?.02:.12);snowp.visible=true;snowp.material.uniforms.uA.value=s.snow?1:.10;snowp.material.uniforms.uCol.value.setRGB(...s.h).multiplyScalar(1.35);
- u.uDisc.value=k=='storm'?0:1;for(const[t]of[[trL],[trR]])t.m.material.uniforms.uD.value.setRGB(s.h[0]*.42+s.m[0]*.25,s.h[1]*.46+s.m[1]*.3,s.h[2]*.5+s.m[2]*.4);if(full){envSky();if(world.H)world.bakeSun(U.uSun.value)}}
-function envSky(){const s=SN,u=skm.uniforms;u.uDisc.value=0;const es=new T.Scene(),d2=new T.Mesh(dome.geometry,skm);es.add(d2);const gc=new T.Color(...s.h).lerp(new T.Color(...s.sun),.25).multiplyScalar(s.night?.7:.62);const fl=new T.Mesh(new T.CircleGeometry(90,32).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:gc}));fl.position.y=-6;es.add(fl);env?.dispose();env=pm.fromScene(es,.02,.1,200);scene.environment=env.texture;scene.environmentIntensity=s.env;u.uDisc.value=1;u.uDisc.value=s.k=='storm'?0:1}
+function cycleTick(dt) {
+  if (S.sky != "cycle") return;
+  DC.h = (DC.h + (dt * 24) / 780) % 24;
+  if ((DC.last += dt) < 0.2) return;
+  DC.last = 0;
+  setSky(mixSky(DC.h), "cycle", 0);
+  if ((DC.ev += 0.2) > 4) {
+    DC.ev = 0;
+    envSky();
+  }
+  const v = U.uSun.value;
+  if (DC.w && !DC.busy && (!DC.sun || DC.sun.angleTo(v) > 0.035)) {
+    DC.busy = true;
+    DC.sun = v.clone();
+    DC.w.postMessage({ sun: v.toArray() });
+  }
+}
+function bakeInit() {
+  if (!DC.w) {
+    try {
+      DC.w = new Worker("bake.js");
+    } catch {
+      return;
+    }
+    DC.w.onmessage = (e) => {
+      DC.busy = false;
+      if (S.sky != "cycle" || DC.id != S.place) return;
+      const { a, b } = e.data,
+        M = world.M,
+        Q2 = world.Qd;
+      for (let i = 0, j = 0; i < a.length; i++, j += 4) {
+        M[j + 3] = a[i];
+        Q2[j + 1] = b[i];
+      }
+      U.uMask.value.needsUpdate = true;
+      U.uNrm.value.needsUpdate = true;
+    };
+  }
+  DC.id = S.place;
+  DC.busy = false;
+  DC.w.postMessage({ H: world.HS, N: world.N, S: world.S, n: world.q.gi });
+}
+function setSky(s, k, full) {
+  SN = s;
+  const e = (s.el * Math.PI) / 180,
+    a = (s.az * Math.PI) / 180 + Math.PI;
+  U.uSun.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)).normalize();
+  sun.color.setRGB(...s.sun);
+  sun.intensity = s.si;
+  U.uSunCol.value.setRGB(...s.sun).multiplyScalar(s.si / 4);
+  U.uFogSun.value.setRGB(...s.fs);
+  U.uNight.value = s.night;
+  U.uWind.value = s.wind;
+  U.uCloud.value = k == "day" ? 0.5 : k == "storm" || k == "haze" ? 0 : 0.35;
+  setNight(k == "cycle" ? Math.max(0.001, s.night) : s.night);
+  scene.fog.color.setRGB(...s.h);
+  scene.fog.density = s.fog;
+  const u = skm.uniforms;
+  u.cZ.value.setRGB(...s.z);
+  u.cM.value.setRGB(...s.m);
+  u.cC.value.setRGB(...s.c);
+  u.cH.value.setRGB(...s.h);
+  u.cS.value.setRGB(...s.s);
+  u.uCl.value = s.cl;
+  u.uStar.value = s.night;
+  u.uDisc.value = 0;
+  fin.uniforms.uEx.value = s.ex;
+  fin.uniforms.uSunC.value.setRGB(...s.s).multiplyScalar(k == "storm" ? 0 : k == "sunset" ? 0.22 : lp ? 0.5 : 1);
+  if (lp) {
+    lp.a.uniforms.uDen.value = s.vol;
+    lp.a.uniforms.uVC.value.setRGB(...s.sun).multiplyScalar(s.si);
+    lp.b.uniforms.uK.value = k == "storm" ? 0.2 : 1;
+  }
+  if (full) s2at.x = 1e9;
+  spray.m.material.uniforms.uAmb.value
+    .setRGB(...s.h)
+    .multiplyScalar(0.7)
+    .addScalar(s.night ? 0.02 : 0.12);
+  snowp.visible = true;
+  snowp.material.uniforms.uA.value = s.snow ? 1 : 0.1;
+  snowp.material.uniforms.uCol.value.setRGB(...s.h).multiplyScalar(1.35);
+  u.uDisc.value = k == "storm" ? 0 : 1;
+  for (const [t] of [[trL], [trR]])
+    t.m.material.uniforms.uD.value.setRGB(
+      s.h[0] * 0.42 + s.m[0] * 0.25,
+      s.h[1] * 0.46 + s.m[1] * 0.3,
+      s.h[2] * 0.5 + s.m[2] * 0.4,
+    );
+  if (full) {
+    envSky();
+    if (world.H) world.bakeSun(U.uSun.value);
+  }
+}
+function envSky() {
+  const s = SN,
+    u = skm.uniforms;
+  u.uDisc.value = 0;
+  const es = new T.Scene(),
+    d2 = new T.Mesh(dome.geometry, skm);
+  es.add(d2);
+  const gc = new T.Color(...s.h).lerp(new T.Color(...s.sun), 0.25).multiplyScalar(s.night ? 0.7 : 0.62);
+  const fl = new T.Mesh(new T.CircleGeometry(90, 32).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: gc }));
+  fl.position.y = -6;
+  es.add(fl);
+  env?.dispose();
+  env = pm.fromScene(es, 0.02, 0.1, 200);
+  scene.environment = env.texture;
+  scene.environmentIntensity = s.env;
+  u.uDisc.value = 1;
+  u.uDisc.value = s.k == "storm" ? 0 : 1;
+}
 // ---------- tweak menu ----------
-const TW={grav:['Gravity',9.8,5,18,.1],air:['Air drag',1,0,2,.05],slow:['Time scale',1,.2,1,.05],tough:['Knockout force',1,.4,2.5,.05],brace:['Strength',1,0,2,.05],drag:['Base friction',1,.2,2,.05],grip:['Edge hold',1,.4,2,.05],turn:['Turn speed',1,.5,1.8,.05],stab:['Takeoff stabilizer',1,0,1,1],mag:['Magnet strength',.85,.3,2,.05],jib:['Turn speed on rails',1,.3,2,.05],pop:['Pop strength',1,.3,2,.05],spin:['Spin speed',1,.4,2,.05],flip:['Flip speed',1,.4,2,.05],land:['Assist',.25,0,1,.05]};
-const TS=[['General',['grav','air','slow']],['Ragdoll',['brace','tough']],['Ski',['drag','grip']],['Steering',['turn']],['Stabilizer',['stab']],['Jib',['mag','jib']],['Jump',['pop','spin','flip']],['Landing assistant',['land']]];
-const PRE={'Realistic':{},'Easy':{land:1,tough:1.7,brace:1.8,mag:1.6,pop:1.25,spin:1.15,flip:1.1},'No assists':{land:0,tough:.85,stab:0,mag:.6},'Floaty':{grav:7,pop:1.3,land:.6,tough:1.4,air:.4},'Street':{grav:11,pop:1.2,mag:1.2,jib:1.2,drag:.7}};
-const K=Object.fromEntries(Object.entries(TW).map(([k,v])=>[k,v[1]]));Object.assign(K,store.get('tw5',{}));let PN=store.get('pn5','Realistic');
+const TW = {
+  grav: ["Gravity", 9.8, 5, 18, 0.1],
+  air: ["Air drag", 1, 0, 2, 0.05],
+  slow: ["Time scale", 1, 0.2, 1, 0.05],
+  tough: ["Knockout force", 1, 0.4, 2.5, 0.05],
+  brace: ["Strength", 1, 0, 2, 0.05],
+  drag: ["Base friction", 1, 0.2, 2, 0.05],
+  grip: ["Edge hold", 1, 0.4, 2, 0.05],
+  turn: ["Turn speed", 1, 0.5, 1.8, 0.05],
+  stab: ["Takeoff stabilizer", 1, 0, 1, 1],
+  mag: ["Magnet strength", 0.85, 0.3, 2, 0.05],
+  jib: ["Turn speed on rails", 1, 0.3, 2, 0.05],
+  pop: ["Pop strength", 1, 0.3, 2, 0.05],
+  spin: ["Spin speed", 1, 0.4, 2, 0.05],
+  flip: ["Flip speed", 1, 0.4, 2, 0.05],
+  land: ["Assist", 0.25, 0, 1, 0.05],
+};
+const TS = [
+  ["General", ["grav", "air", "slow"]],
+  ["Ragdoll", ["brace", "tough"]],
+  ["Ski", ["drag", "grip"]],
+  ["Steering", ["turn"]],
+  ["Stabilizer", ["stab"]],
+  ["Jib", ["mag", "jib"]],
+  ["Jump", ["pop", "spin", "flip"]],
+  ["Landing assistant", ["land"]],
+];
+const PRE = {
+  Realistic: {},
+  Easy: { land: 1, tough: 1.7, brace: 1.8, mag: 1.6, pop: 1.25, spin: 1.15, flip: 1.1 },
+  "No assists": { land: 0, tough: 0.85, stab: 0, mag: 0.6 },
+  Floaty: { grav: 7, pop: 1.3, land: 0.6, tough: 1.4, air: 0.4 },
+  Street: { grav: 11, pop: 1.2, mag: 1.2, jib: 1.2, drag: 0.7 },
+};
+const K = Object.fromEntries(Object.entries(TW).map(([k, v]) => [k, v[1]]));
+Object.assign(K, store.get("tw5", {}));
+let PN = store.get("pn5", "Realistic");
 // ---------- rider ----------
-const P={pos:V(),vel:V(),yaw:0,rot:new T.Quaternion(),st:'ground',lean:0,slip:0,crouch:0,prev:V(),n:V(0,1,0),rail:null,wind:0,press:0,sh:0,tk:[0,0],pr:0,wx:0,wy:0},G={air:0,spin:0,flip:0,grab:null,grabs:[],butter:0,time:0,maxv:0,tr:''},SP={x:0,z:0,yaw:0,sp:36,sw:false,n:''};
-let inp=input.read();const up=V(0,1,0),fwd=(q=P.rot)=>V(0,0,1).applyQuaternion(q);
-function ground(x,z,vx,vz){const l=Math.hypot(vx,vz),e=.45;let dx=vx/l,dz=vz/l;if(l<.5){dx=Math.sin(P.yaw);dz=Math.cos(P.yaw)}const h=world.height(x,z),b=(h-world.height(x-dx*e,z-dz*e))/e,s=(world.height(x+dz*.4,z-dx*.4)-world.height(x-dz*.4,z+dx*.4))/.8;return{h,n:V(-dx*b-dz*s,1,-dz*b+dx*s).normalize()}}
-function yawQ(n,yaw){const f=V(Math.sin(yaw),0,Math.cos(yaw));f.addScaledVector(n,-f.dot(n)).normalize();const x=n.clone().cross(f);return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,n,f))}
-function warm(){world.boot=1;world.warm(P.pos);world.boot=0}
-function spawn(){const v=SP.sp/3.6;P.pos.set(SP.x,world.height(SP.x,SP.z),SP.z);P.prev.copy(P.pos);RP.copy(P.pos);P.yaw=SP.yaw+(SP.sw?Math.PI:0);P.vel.set(Math.sin(SP.yaw)*v,0,Math.cos(SP.yaw)*v);rag.on=false;if(sk){sk.sn=null;hat(0)}P.st='ground';P.rail=null;P.n=ground(SP.x,SP.z,P.vel.x,P.vel.z).n;P.rot.copy(yawQ(P.n,P.yaw));P.bf=P.bfv=P.imb=P.cat=P.sv=P.wz=P.bx=P.bxv=0;P.N=K.grav;P.pp=null;P.lean=P.wind=P.sh=P.slip=P.press=P.pr=P.wx=P.wy=P.tilt=P.tv=P.vw=0;P.hd=null;P.arm=P.held=P.low=0;G.butter=G.butT=0;G.line=[];trL.reset();trR.reset();cs.yaw=SP.yaw;cs.init=1;label('')}
-let nT=0;function note(a,b=''){$('n1').textContent=a;$('n2').textContent=b;$('note').className='on';nT=1.8}
-let lbT=0;function label(t,done){const e=$('trick');if(!t){if(!done&&lbT<=0)e.className='';return}e.textContent=t;e.className='live';if(done){lbT=2.2;link.send({t:'trick',n:t,p:''})}}
-function buzz(ms,s){try{if(Native&&Native.rumble)Native.rumble(ms,s);else for(const g of navigator.getGamepads?.()||[])g?.vibrationActuator?.playEffect?.('dual-rumble',{duration:ms,strongMagnitude:s,weakMagnitude:s*.6})}catch{}}
-function burst(n,k=1){for(let i=0;i<n;i++){const a=Math.random()*6.28,r=Math.random();spray.emit(P.pos.x+Math.cos(a)*r*.5,P.pos.y+.05,P.pos.z+Math.sin(a)*r*.5,P.vel.x*.55+Math.cos(a)*r*3.4*k,P.vel.y*.3+(1+Math.random()*2.6)*k,P.vel.z*.55+Math.sin(a)*r*3.4*k,.5+Math.random()*.8,Math.random()<.45?.03+Math.random()*.03:.22+Math.random()*.3)}}
-const rag=new Ragdoll(world),UT=2.5;
-function crash(kind='fall',force=0){if(P.st=='crash'||!sk)return;const v=P.vel,sp=v.length(),q=P.rot,om=V(P.wx||0,P.wy||0,0).applyQuaternion(q),d=V(v.x,0,v.z);if(d.lengthSq()>.01)d.normalize();
- // tripping: feet stop, the body keeps going
- const side=up.clone().cross(d);if(kind=='edge'||kind=='rail')om.addScaledVector(side,Math.min(7,sp*.38)).addScaledVector(d,(Math.random()-.5)*5);else if(kind=='solid')om.addScaledVector(side,-Math.min(4,sp*.2)).add(V(0,(Math.random()-.5)*7,0));else om.addScaledVector(side,Math.min(3,sp*.12));om.clampLength(0,11);
- P.st='crash';P.ct=0;P.rail=null;rag.k=K.brace;const hard=force+sp*.45;rag.start(sk.points(),v,om,hard>7/Math.max(.5,K.tough),sk.bd);P.big=hard>10;P.slo=0;hat(0);P.pos.copy(rag.p[0]);P.prev.copy(P.pos);label(why&&kind!='solid'&&kind!='rail'?'Bail: '+why.toLowerCase():'Bail',1);why='';G.grab=null;for(const t of[trL,trR])t.add(P.pos.x,P.pos.y,P.pos.z,0,0,0,.05,0)}
+const P = {
+    pos: V(),
+    vel: V(),
+    yaw: 0,
+    rot: new T.Quaternion(),
+    st: "ground",
+    lean: 0,
+    slip: 0,
+    crouch: 0,
+    prev: V(),
+    n: V(0, 1, 0),
+    rail: null,
+    wind: 0,
+    press: 0,
+    sh: 0,
+    tk: [0, 0],
+    pr: 0,
+    wx: 0,
+    wy: 0,
+  },
+  G = { air: 0, spin: 0, flip: 0, grab: null, grabs: [], butter: 0, time: 0, maxv: 0, tr: "" },
+  SP = { x: 0, z: 0, yaw: 0, sp: 36, sw: false, n: "" };
+let inp = input.read();
+const up = V(0, 1, 0),
+  fwd = (q = P.rot) => V(0, 0, 1).applyQuaternion(q);
+function ground(x, z, vx, vz) {
+  const l = Math.hypot(vx, vz),
+    e = 0.45;
+  let dx = vx / l,
+    dz = vz / l;
+  if (l < 0.5) {
+    dx = Math.sin(P.yaw);
+    dz = Math.cos(P.yaw);
+  }
+  const h = world.height(x, z),
+    b = (h - world.height(x - dx * e, z - dz * e)) / e,
+    s = (world.height(x + dz * 0.4, z - dx * 0.4) - world.height(x - dz * 0.4, z + dx * 0.4)) / 0.8;
+  return { h, n: V(-dx * b - dz * s, 1, -dz * b + dx * s).normalize() };
+}
+function yawQ(n, yaw) {
+  const f = V(Math.sin(yaw), 0, Math.cos(yaw));
+  f.addScaledVector(n, -f.dot(n)).normalize();
+  const x = n.clone().cross(f);
+  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, n, f));
+}
+function warm() {
+  world.boot = 1;
+  world.warm(P.pos);
+  world.boot = 0;
+}
+function spawn() {
+  const v = SP.sp / 3.6;
+  P.pos.set(SP.x, world.height(SP.x, SP.z), SP.z);
+  P.prev.copy(P.pos);
+  RP.copy(P.pos);
+  P.yaw = SP.yaw + (SP.sw ? Math.PI : 0);
+  P.vel.set(Math.sin(SP.yaw) * v, 0, Math.cos(SP.yaw) * v);
+  rag.on = false;
+  if (sk) {
+    sk.sn = null;
+    hat(0);
+  }
+  P.st = "ground";
+  P.rail = null;
+  P.n = ground(SP.x, SP.z, P.vel.x, P.vel.z).n;
+  P.rot.copy(yawQ(P.n, P.yaw));
+  P.bf = P.bfv = P.imb = P.cat = P.sv = P.wz = P.bx = P.bxv = 0;
+  P.N = K.grav;
+  P.pp = null;
+  P.lean = P.wind = P.sh = P.slip = P.press = P.pr = P.wx = P.wy = P.tilt = P.tv = P.vw = 0;
+  P.hd = null;
+  P.arm = P.held = P.low = 0;
+  G.butter = G.butT = 0;
+  G.line = [];
+  trL.reset();
+  trR.reset();
+  cs.yaw = SP.yaw;
+  cs.init = 1;
+  label("");
+}
+let nT = 0;
+function note(a, b = "") {
+  $("n1").textContent = a;
+  $("n2").textContent = b;
+  $("note").className = "on";
+  nT = 1.8;
+}
+let lbT = 0;
+function label(t, done) {
+  const e = $("trick");
+  if (!t) {
+    if (!done && lbT <= 0) e.className = "";
+    return;
+  }
+  e.textContent = t;
+  e.className = "live";
+  if (done) {
+    lbT = 2.2;
+    link.send({ t: "trick", n: t, p: "" });
+  }
+}
+function buzz(ms, s) {
+  try {
+    if (Native && Native.rumble) Native.rumble(ms, s);
+    else
+      for (const g of navigator.getGamepads?.() || [])
+        g?.vibrationActuator?.playEffect?.("dual-rumble", { duration: ms, strongMagnitude: s, weakMagnitude: s * 0.6 });
+  } catch {}
+}
+function burst(n, k = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.28,
+      r = Math.random();
+    spray.emit(
+      P.pos.x + Math.cos(a) * r * 0.5,
+      P.pos.y + 0.05,
+      P.pos.z + Math.sin(a) * r * 0.5,
+      P.vel.x * 0.55 + Math.cos(a) * r * 3.4 * k,
+      P.vel.y * 0.3 + (1 + Math.random() * 2.6) * k,
+      P.vel.z * 0.55 + Math.sin(a) * r * 3.4 * k,
+      0.5 + Math.random() * 0.8,
+      Math.random() < 0.45 ? 0.03 + Math.random() * 0.03 : 0.22 + Math.random() * 0.3,
+    );
+  }
+}
+const rag = new Ragdoll(world),
+  UT = 2.5;
+function crash(kind = "fall", force = 0) {
+  if (P.st == "crash" || !sk) return;
+  const v = P.vel,
+    sp = v.length(),
+    q = P.rot,
+    om = V(P.wx || 0, P.wy || 0, 0).applyQuaternion(q),
+    d = V(v.x, 0, v.z);
+  if (d.lengthSq() > 0.01) d.normalize();
+  // tripping: feet stop, the body keeps going
+  const side = up.clone().cross(d);
+  if (kind == "edge" || kind == "rail")
+    om.addScaledVector(side, Math.min(7, sp * 0.38)).addScaledVector(d, (Math.random() - 0.5) * 5);
+  else if (kind == "solid") om.addScaledVector(side, -Math.min(4, sp * 0.2)).add(V(0, (Math.random() - 0.5) * 7, 0));
+  else om.addScaledVector(side, Math.min(3, sp * 0.12));
+  om.clampLength(0, 11);
+  P.st = "crash";
+  P.ct = 0;
+  P.rail = null;
+  rag.k = K.brace;
+  const hard = force + sp * 0.45;
+  rag.start(sk.points(), v, om, hard > 7 / Math.max(0.5, K.tough), sk.bd);
+  P.big = hard > 10;
+  P.slo = 0;
+  hat(0);
+  P.pos.copy(rag.p[0]);
+  P.prev.copy(P.pos);
+  label(why && kind != "solid" && kind != "rail" ? "Bail: " + why.toLowerCase() : "Bail", 1);
+  why = "";
+  G.grab = null;
+  for (const t of [trL, trR]) t.add(P.pos.x, P.pos.y, P.pos.z, 0, 0, 0, 0.05, 0);
+}
 // a big hit can knock the hat off
-const HT={o:null,v:V()};function hat(m){if(m==0){if(HT.o){scene.remove(HT.o);HT.o=null;sk.hm.beanie.visible=S.look.head==0}return}if(HT.o||S.look.head!=0)return;const b=sk.hm.beanie;b.updateWorldMatrix(true,false);const o=HT.o=new T.Mesh(b.geometry,b.material);b.matrixWorld.decompose(o.position,o.quaternion,o.scale);o.castShadow=true;scene.add(o);b.visible=false;HT.v.copy(rag.vel).multiplyScalar(.7).add(V(Math.random()*2-1,2.6,Math.random()*2-1));HT.w=V(Math.random()*8-4,Math.random()*6-3,Math.random()*8-4)}
-function hatTick(dt){const o=HT.o;if(!o||HT.v.lengthSq()<.01)return;HT.v.y-=9*dt;HT.v.multiplyScalar(Math.exp(-.5*dt));o.position.addScaledVector(HT.v,dt);const c=V(0,.2,0).applyQuaternion(o.quaternion).add(o.position),h=world.height(c.x,c.z)+.07;if(c.y<h){o.position.y+=h-c.y;HT.v.y=Math.abs(HT.v.y)*.2;HT.v.multiplyScalar(Math.exp(-6*dt));HT.w.multiplyScalar(Math.exp(-7*dt));if(HT.v.length()<.25)HT.v.set(0,0,0)}const w=HT.w.length();if(w>.05)o.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(HT.w.clone().divideScalar(w),w*dt))}
-function getUp(){const p=rag.p[0],gx=world.grad(p.x,p.z,8),y=Math.atan2(-gx[0],-gx[1]);sk.snap();rag.on=false;P.pos.set(p.x,world.height(p.x,p.z),p.z);P.prev.copy(P.pos);RP.copy(P.pos);P.yaw=y;P.st='up';P.ut=0;P.vel.set(0,0,0);P.n=ground(p.x,p.z,Math.sin(y),Math.cos(y)).n;P.rot.copy(yawQ(P.n,y));P.wind=P.sh=P.lean=P.wy=P.wx=P.press=P.bf=P.bfv=P.imb=P.cat=P.sv=P.tilt=P.tv=0;P.N=K.grav;P.pp=null;P.arm=2;cs.yaw=y;trL.reset();trR.reset()}
+const HT = { o: null, v: V() };
+function hat(m) {
+  if (m == 0) {
+    if (HT.o) {
+      scene.remove(HT.o);
+      HT.o = null;
+      sk.hm.beanie.visible = S.look.head == 0;
+    }
+    return;
+  }
+  if (HT.o || S.look.head != 0) return;
+  const b = sk.hm.beanie;
+  b.updateWorldMatrix(true, false);
+  const o = (HT.o = new T.Mesh(b.geometry, b.material));
+  b.matrixWorld.decompose(o.position, o.quaternion, o.scale);
+  o.castShadow = true;
+  scene.add(o);
+  b.visible = false;
+  HT.v
+    .copy(rag.vel)
+    .multiplyScalar(0.7)
+    .add(V(Math.random() * 2 - 1, 2.6, Math.random() * 2 - 1));
+  HT.w = V(Math.random() * 8 - 4, Math.random() * 6 - 3, Math.random() * 8 - 4);
+}
+function hatTick(dt) {
+  const o = HT.o;
+  if (!o || HT.v.lengthSq() < 0.01) return;
+  HT.v.y -= 9 * dt;
+  HT.v.multiplyScalar(Math.exp(-0.5 * dt));
+  o.position.addScaledVector(HT.v, dt);
+  const c = V(0, 0.2, 0).applyQuaternion(o.quaternion).add(o.position),
+    h = world.height(c.x, c.z) + 0.07;
+  if (c.y < h) {
+    o.position.y += h - c.y;
+    HT.v.y = Math.abs(HT.v.y) * 0.2;
+    HT.v.multiplyScalar(Math.exp(-6 * dt));
+    HT.w.multiplyScalar(Math.exp(-7 * dt));
+    if (HT.v.length() < 0.25) HT.v.set(0, 0, 0);
+  }
+  const w = HT.w.length();
+  if (w > 0.05) o.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(HT.w.clone().divideScalar(w), w * dt));
+}
+function getUp() {
+  const p = rag.p[0],
+    gx = world.grad(p.x, p.z, 8),
+    y = Math.atan2(-gx[0], -gx[1]);
+  sk.snap();
+  rag.on = false;
+  P.pos.set(p.x, world.height(p.x, p.z), p.z);
+  P.prev.copy(P.pos);
+  RP.copy(P.pos);
+  P.yaw = y;
+  P.st = "up";
+  P.ut = 0;
+  P.vel.set(0, 0, 0);
+  P.n = ground(p.x, p.z, Math.sin(y), Math.cos(y)).n;
+  P.rot.copy(yawQ(P.n, y));
+  P.wind = P.sh = P.lean = P.wy = P.wx = P.press = P.bf = P.bfv = P.imb = P.cat = P.sv = P.tilt = P.tv = 0;
+  P.N = K.grav;
+  P.pp = null;
+  P.arm = 2;
+  cs.yaw = y;
+  trL.reset();
+  trR.reset();
+}
 // ---------- tricks are read back from the motion, never from a button ----------
-const GB={safety:['Melon','Indy'],mute:['Mute','Stalefish'],japan:['Japan','Roast Beef'],nose:['Nose','Nose'],tail:['Tail','Tail'],blunt:['Nose Mute','Tail Indy'],method:['Method','Stale Tweak'],truck:['Rocket','Rocket']};
-const GN={safety:'Safety',mute:'Mute',japan:'Japan',nose:'Nose',tail:'Tail',blunt:'Blunt',method:'Method',truck:'Double Nose'};
-function pickGrab(I){const l=I.lb,r=I.rb;if(!l&&!r)return null;if(l&&r)return{g:'truck',s:1};const s=l?1:-1,a=Math.hypot(I.lx,I.ly)>Math.hypot(I.rx,I.ry)?[I.lx,I.ly]:[I.rx,I.ry],m=Math.hypot(...a);if(m<.35)return{g:'safety',s};const x=a[0]*s*-1,y=a[1];// x>0 = outward
-  if(Math.abs(y)>Math.abs(x)*1.6)return{g:y>0?'nose':'tail',s};if(Math.abs(x)>Math.abs(y)*1.6)return{g:x>0?'method':'mute',s};return{g:y>0?'blunt':'japan',s}}
-function airName(){const cork=G.nf>0&&Math.abs(G.spin)>1.4,s=Math.round(Math.abs(cork?G.tot:G.spin)/Math.PI)*180,f=G.nf||0,D=['','','Double ','Triple ','Quad '][f]||'',n=[];if(f&&s>=180)n.push(`${D}${G.flip>0?'Rodeo':'Cork'} ${s}`);else if(f)n.push(`${D}${G.flip>0?'Frontflip':'Backflip'}`);else if(s)n.push(`${G.spin>0?'Left':'Right'} ${s}`);if(G.shT>.35&&!s)n.push('Shifty');const g=[...new Set(G.grabs)].map(q=>sk.bd?GB[q][G.gs>0?0:1]:GN[q]);if(g.length)n.push(g.join(' to '));if(!n.length)n.push('Straight Air');return(G.sw?'Switch ':'')+n.join(' ')}
+const GB = {
+  safety: ["Melon", "Indy"],
+  mute: ["Mute", "Stalefish"],
+  japan: ["Japan", "Roast Beef"],
+  nose: ["Nose", "Nose"],
+  tail: ["Tail", "Tail"],
+  blunt: ["Nose Mute", "Tail Indy"],
+  method: ["Method", "Stale Tweak"],
+  truck: ["Rocket", "Rocket"],
+};
+const GN = {
+  safety: "Safety",
+  mute: "Mute",
+  japan: "Japan",
+  nose: "Nose",
+  tail: "Tail",
+  blunt: "Blunt",
+  method: "Method",
+  truck: "Double Nose",
+};
+function pickGrab(I) {
+  const l = I.lb,
+    r = I.rb;
+  if (!l && !r) return null;
+  if (l && r) return { g: "truck", s: 1 };
+  const s = l ? 1 : -1,
+    a = Math.hypot(I.lx, I.ly) > Math.hypot(I.rx, I.ry) ? [I.lx, I.ly] : [I.rx, I.ry],
+    m = Math.hypot(...a);
+  if (m < 0.35) return { g: "safety", s };
+  const x = a[0] * s * -1,
+    y = a[1]; // x>0 = outward
+  if (Math.abs(y) > Math.abs(x) * 1.6) return { g: y > 0 ? "nose" : "tail", s };
+  if (Math.abs(x) > Math.abs(y) * 1.6) return { g: x > 0 ? "method" : "mute", s };
+  return { g: y > 0 ? "blunt" : "japan", s };
+}
+function airName() {
+  const cork = G.nf > 0 && Math.abs(G.spin) > 1.4,
+    s = Math.round(Math.abs(cork ? G.tot : G.spin) / Math.PI) * 180,
+    f = G.nf || 0,
+    D = ["", "", "Double ", "Triple ", "Quad "][f] || "",
+    n = [];
+  if (f && s >= 180) n.push(`${D}${G.flip > 0 ? "Rodeo" : "Cork"} ${s}`);
+  else if (f) n.push(`${D}${G.flip > 0 ? "Frontflip" : "Backflip"}`);
+  else if (s) n.push(`${G.spin > 0 ? "Left" : "Right"} ${s}`);
+  if (G.shT > 0.35 && !s) n.push("Shifty");
+  const g = [...new Set(G.grabs)].map((q) => (sk.bd ? GB[q][G.gs > 0 ? 0 : 1] : GN[q]));
+  if (g.length) n.push(g.join(" to "));
+  if (!n.length) n.push("Straight Air");
+  return (G.sw ? "Switch " : "") + n.join(" ");
+}
 // ---------- the body in the air is a real spinning body: momentum is set at the lip and then conserved ----------
-const RB={L:V(),I:V(13,3.1,13)};
-function inertia(open){const t=open?0:cl((P.tk[0]+P.tk[1])/2+(G.grab?.3:0));RB.I.set(13-6.8*t,3.1-1.55*t,13-6.8*t);return RB.I}
-function setL(){const I=inertia(1);RB.L.set(P.wx*I.x,P.wy*I.y,(P.wz||0)*I.z).applyQuaternion(P.rot);
- // you throw the spin around a vertical axis, not around the slope of the ramp
- const s=P.wy*I.y;if(Math.abs(s)>1&&P.st=='air'){const u=up.clone().applyQuaternion(P.rot),q=u.clone().lerp(up,.12).normalize();RB.L.addScaledVector(q,s).addScaledVector(u,-s)}}
-function takeoff(pop=0){const v=P.vel,I=inp,w=cl(P.wind,-1.3,1.3),sg=Math.sign(w),rel=cl(sg*I.lx),fl=I.ry*.95+(Math.abs(w)>.35?0:I.ly*.35),k=.62+.38*pop;P.st='air';P.popped=pop?1:0;G.air=0;G.spin=G.flip=G.tot=0;G.nf=0;G.inv=0;G.top=P.pos.y;G.y0=P.pos.y;G.grab=null;G.grabs=[];G.shT=0;G.sw=fwd().dot(v)<0&&Math.hypot(v.x,v.z)>2;
- // the curve of the ramp is already turning you backwards when you leave it
- const lip=cl((P.N-g0())/Math.max(7,v.length()),0,2)*(K.stab?.25:1)*(G.sw?-1:1);
- P.wy=-w*(2.9+1.25*rel)*K.spin*k;P.wx=(Math.abs(fl)>.3?fl*3.5*K.flip*k:0)-lip;P.wz=0;
- // cork: shoulders wound, left stick pulled to the lower corner on the same side
- if(Math.abs(w)>.4&&sg*I.lx>.2&&I.ly<-.3)P.wx-=2.7*Math.min(1,(sg*I.lx-I.ly)*.75)*K.flip;
- P.trm=V();setL();
- for(const e of world.pipes||[]){const u=P.pos.x-e.x;if(P.pos.z>e.z0-10&&P.pos.z<e.z1+10&&Math.abs(u)>7.5&&Math.abs(u)<12.5&&v.y>1.5){v.x=-Math.sign(u)*(.35+v.y*.03);P.pipe=1}}}
-const g0=()=>K.grav*.97;
-let why='';
-function land(gr){const n=gr.n,iq=P.rot.clone().invert(),nb=n.clone().applyQuaternion(iq),pe=-Math.atan2(nb.z,nb.y),ro=Math.atan2(nb.x,nb.y),f=fwd(),hv=Math.hypot(P.vel.x,P.vel.z),yaw=Math.atan2(f.x,f.z),vy=Math.atan2(P.vel.x,P.vel.z),raw=wrap(yaw-vy),sw=Math.abs(raw)>Math.PI/2;let off=sw?wrap(raw+Math.PI):raw;const imp=-P.vel.dot(n),tg=K.tough,pk=P.pipe?1.7:1,legs=1-.30*cl((P.tk[0]+P.tk[1])/2+(G.grab?.6:0)),fb=pe*(sw?-1:1),wy=P.wy||0;P.pos.y=gr.h;
- const rep={t:'land',p:+(fb*57.3).toFixed(0),r:+(ro*57.3).toFixed(0),y:+(off*57.3).toFixed(0),i:+imp.toFixed(1),a:+G.air.toFixed(2),h:+((G.top||0)-P.pos.y).toFixed(1),n:'',ok:1};
- G.rep=rep;if(G.air>.3){const nm=airName();rep.n=nm;why='';
-  if(nb.y<.35)why='Landed upside down';else if(fb<-.50*tg*pk)why='Too far back';else if(fb>.46*tg*pk)why='Over the front';else if(Math.abs(ro)>.44*tg*pk)why='Leaning sideways';else if(hv>4&&Math.abs(off)>.60*tg*pk&&G.air>.4)why=Math.abs(wy)>1.2?(Math.sign(off)==Math.sign(wy)?'Over-rotated':'Under-rotated'):'Skis sideways';else if(imp>8.8*tg*legs*(1.35-.35*world.piste(P.pos.x,P.pos.z)))why='Landed too hard';else if(Math.abs(wy)>6.4*tg)why='Still spinning';else if(G.grab&&G.air>.6&&(ttl.t>.0&&imp>3.2))why='Still holding the grab';
-  if(why){P.yaw=yaw;rep.ok=0;rep.w=why;link.send(rep);return crash(/rotated|sideways$/.test(why)?'edge':'fall',imp*.6)}label(nm,1);G.tr=nm;rep.w=Math.abs(fb)<.16&&Math.abs(ro)<.14&&Math.abs(off)<.16?'Clean':fb<-.16?'Backseat':fb>.16?'Weight forward':Math.abs(off)>=.16?'Skidded':'Off balance';link.send(rep)}
- P.st='ground';P.pipe=0;P.vel.addScaledVector(n,imp);P.vel.multiplyScalar(1-cl((imp-3)*.018,0,.12));P.yaw=yaw;P.n=n;P.land=cl(imp/7.5,.12,1);P.lk=P.land*(G.air>.25?1:0);
- // whatever was wrong in the air has to be saved on the snow
- const q=Math.min(1,G.air*1.6);P.bf=cl(fb*1.25*q,-.8,.8);P.bfv=fb*(2.6+imp*.32)*q;P.tilt=cl(ro,-.7,.7);P.tv=0;P.sv=cl(wy*.85,-5,5)*q;P.N=g0()+imp*4;P.hd=null;const bad=Math.max(Math.abs(fb)/.5,Math.abs(ro)/.44,Math.abs(off)/.6);P.wob=bad>.45&&G.air>.35?bad*.9:0;
- if(G.air>.22){snd.hit(cl(imp/10,.12,.9),220);burst(Math.round(cl(imp*6,6,90)),cl(imp/7,.4,1.4));buzz(90+imp*10,cl(imp/11,.1,1));cs.shake=Math.max(cs.shake,cl(imp/20,0,.5))}P.wind*=.3;P.sh=0;G.grab=null}
-let ttl={t:9,p:V()},ttlc=0;function timeToLand(){const p=P.pos.clone(),v=P.vel.clone();for(let t=0;t<3.2;t+=.08){p.addScaledVector(v,.08);v.y-=K.grav*.08;if(p.y<world.height(p.x,p.z))return{t,p}}return{t:9,p}}
-function tryRail(){if(P.vel.y>3.2)return false;const p=P.pos;for(const r of world.rails){const a=r.pts[0],b=r.pts[r.pts.length-1];if(p.x<Math.min(a[0],b[0])-2.5||p.x>Math.max(a[0],b[0])+2.5||p.z<Math.min(a[2],b[2])-1||p.z>Math.max(a[2],b[2])+1)continue;for(let i=1;i<r.pts.length;i++){const A=r.pts[i-1],B=r.pts[i],l=r.cum[i]-r.cum[i-1],dx=(B[0]-A[0])/l,dy=(B[1]-A[1])/l,dz=(B[2]-A[2])/l,s=(p.x-A[0])*dx+(p.y-A[1])*dy+(p.z-A[2])*dz;if(s<-.25||s>l+.05)continue;const cx=p.x-A[0]-dx*s,cy=p.y-A[1]-dy*s,cz=p.z-A[2]-dz*s,lat=Math.hypot(cx,cz),R=(.27+r.w*.8)*(.5+.5*K.mag);if(lat>R||cy<-.42||cy>.20||(P.vel.y>.9&&cy>.02))continue;const vs=P.vel.x*dx+P.vel.y*dy+P.vel.z*dz;if(Math.abs(vs)<1.2)continue;const S=r.cum[i-1]+s;if(vs>0&&S>r.len-.7||vs<0&&S<.7)continue;
-   G.on=G.air>.35&&Math.abs(G.spin)>1.2?Math.round(Math.abs(G.spin)/(Math.PI/2))*90:0;G.onS=Math.sign(G.spin);P.st='rail';P.rail={r,s:cl(S,.02,r.len-.02),v:vs};G.railT=0;G.sws=0;const f=fwd();P.yaw=Math.atan2(f.x,f.z);const pth=Math.atan2(dx*Math.sign(vs),dz*Math.sign(vs)),rl=wrap(P.yaw-pth);P.rk=Math.round(rl/(Math.PI/2));{const sx=cx*Math.cos(pth)-cz*Math.sin(pth),vp=P.vel.x*Math.cos(pth)-P.vel.z*Math.sin(pth);P.bx=cl(-sx/R*.42,-.6,.6);P.bxv=cl(-vp*.30,-1.6,1.6);P.bal=Math.abs(P.bx)}P.rs=0;snd.hit(.5,900);buzz(60,.4);return true}}return false}
-function railName(){const k=((P.rk%4)+4)%4,n=(G.on?G.on+' On, ':'')+(k%2?'Rail Slide':k==2?'Switch 50-50':'50-50');return n+(G.sws?`, ${G.sws>1?G.sws+' ':''}Switch-up`:'')}
+const RB = { L: V(), I: V(13, 3.1, 13) };
+function inertia(open) {
+  const t = open ? 0 : cl((P.tk[0] + P.tk[1]) / 2 + (G.grab ? 0.3 : 0));
+  RB.I.set(13 - 6.8 * t, 3.1 - 1.55 * t, 13 - 6.8 * t);
+  return RB.I;
+}
+function setL() {
+  const I = inertia(1);
+  RB.L.set(P.wx * I.x, P.wy * I.y, (P.wz || 0) * I.z).applyQuaternion(P.rot);
+  // you throw the spin around a vertical axis, not around the slope of the ramp
+  const s = P.wy * I.y;
+  if (Math.abs(s) > 1 && P.st == "air") {
+    const u = up.clone().applyQuaternion(P.rot),
+      q = u.clone().lerp(up, 0.12).normalize();
+    RB.L.addScaledVector(q, s).addScaledVector(u, -s);
+  }
+}
+function takeoff(pop = 0) {
+  const v = P.vel,
+    I = inp,
+    w = cl(P.wind, -1.3, 1.3),
+    sg = Math.sign(w),
+    rel = cl(sg * I.lx),
+    fl = I.ry * 0.95 + (Math.abs(w) > 0.35 ? 0 : I.ly * 0.35),
+    k = 0.62 + 0.38 * pop;
+  P.st = "air";
+  P.popped = pop ? 1 : 0;
+  G.air = 0;
+  G.spin = G.flip = G.tot = 0;
+  G.nf = 0;
+  G.inv = 0;
+  G.top = P.pos.y;
+  G.y0 = P.pos.y;
+  G.grab = null;
+  G.grabs = [];
+  G.shT = 0;
+  G.sw = fwd().dot(v) < 0 && Math.hypot(v.x, v.z) > 2;
+  // the curve of the ramp is already turning you backwards when you leave it
+  const lip = cl((P.N - g0()) / Math.max(7, v.length()), 0, 2) * (K.stab ? 0.25 : 1) * (G.sw ? -1 : 1);
+  P.wy = -w * (2.9 + 1.25 * rel) * K.spin * k;
+  P.wx = (Math.abs(fl) > 0.3 ? fl * 3.5 * K.flip * k : 0) - lip;
+  P.wz = 0;
+  // cork: shoulders wound, left stick pulled to the lower corner on the same side
+  if (Math.abs(w) > 0.4 && sg * I.lx > 0.2 && I.ly < -0.3) P.wx -= 2.7 * Math.min(1, (sg * I.lx - I.ly) * 0.75) * K.flip;
+  P.trm = V();
+  setL();
+  for (const e of world.pipes || []) {
+    const u = P.pos.x - e.x;
+    if (P.pos.z > e.z0 - 10 && P.pos.z < e.z1 + 10 && Math.abs(u) > 7.5 && Math.abs(u) < 12.5 && v.y > 1.5) {
+      v.x = -Math.sign(u) * (0.35 + v.y * 0.03);
+      P.pipe = 1;
+    }
+  }
+}
+const g0 = () => K.grav * 0.97;
+let why = "";
+function land(gr) {
+  const n = gr.n,
+    iq = P.rot.clone().invert(),
+    nb = n.clone().applyQuaternion(iq),
+    pe = -Math.atan2(nb.z, nb.y),
+    ro = Math.atan2(nb.x, nb.y),
+    f = fwd(),
+    hv = Math.hypot(P.vel.x, P.vel.z),
+    yaw = Math.atan2(f.x, f.z),
+    vy = Math.atan2(P.vel.x, P.vel.z),
+    raw = wrap(yaw - vy),
+    sw = Math.abs(raw) > Math.PI / 2;
+  let off = sw ? wrap(raw + Math.PI) : raw;
+  const imp = -P.vel.dot(n),
+    tg = K.tough,
+    pk = P.pipe ? 1.7 : 1,
+    legs = 1 - 0.3 * cl((P.tk[0] + P.tk[1]) / 2 + (G.grab ? 0.6 : 0)),
+    fb = pe * (sw ? -1 : 1),
+    wy = P.wy || 0;
+  P.pos.y = gr.h;
+  const rep = {
+    t: "land",
+    p: +(fb * 57.3).toFixed(0),
+    r: +(ro * 57.3).toFixed(0),
+    y: +(off * 57.3).toFixed(0),
+    i: +imp.toFixed(1),
+    a: +G.air.toFixed(2),
+    h: +((G.top || 0) - P.pos.y).toFixed(1),
+    n: "",
+    ok: 1,
+  };
+  G.rep = rep;
+  if (G.air > 0.3) {
+    const nm = airName();
+    rep.n = nm;
+    why = "";
+    if (nb.y < 0.35) why = "Landed upside down";
+    else if (fb < -0.5 * tg * pk) why = "Too far back";
+    else if (fb > 0.46 * tg * pk) why = "Over the front";
+    else if (Math.abs(ro) > 0.44 * tg * pk) why = "Leaning sideways";
+    else if (hv > 4 && Math.abs(off) > 0.6 * tg * pk && G.air > 0.4)
+      why = Math.abs(wy) > 1.2 ? (Math.sign(off) == Math.sign(wy) ? "Over-rotated" : "Under-rotated") : "Skis sideways";
+    else if (imp > 8.8 * tg * legs * (1.35 - 0.35 * world.piste(P.pos.x, P.pos.z))) why = "Landed too hard";
+    else if (Math.abs(wy) > 6.4 * tg) why = "Still spinning";
+    else if (G.grab && G.air > 0.6 && ttl.t > 0.0 && imp > 3.2) why = "Still holding the grab";
+    if (why) {
+      P.yaw = yaw;
+      rep.ok = 0;
+      rep.w = why;
+      link.send(rep);
+      return crash(/rotated|sideways$/.test(why) ? "edge" : "fall", imp * 0.6);
+    }
+    label(nm, 1);
+    G.tr = nm;
+    rep.w =
+      Math.abs(fb) < 0.16 && Math.abs(ro) < 0.14 && Math.abs(off) < 0.16
+        ? "Clean"
+        : fb < -0.16
+          ? "Backseat"
+          : fb > 0.16
+            ? "Weight forward"
+            : Math.abs(off) >= 0.16
+              ? "Skidded"
+              : "Off balance";
+    link.send(rep);
+  }
+  P.st = "ground";
+  P.pipe = 0;
+  P.vel.addScaledVector(n, imp);
+  P.vel.multiplyScalar(1 - cl((imp - 3) * 0.018, 0, 0.12));
+  P.yaw = yaw;
+  P.n = n;
+  P.land = cl(imp / 7.5, 0.12, 1);
+  P.lk = P.land * (G.air > 0.25 ? 1 : 0);
+  // whatever was wrong in the air has to be saved on the snow
+  const q = Math.min(1, G.air * 1.6);
+  P.bf = cl(fb * 1.25 * q, -0.8, 0.8);
+  P.bfv = fb * (2.6 + imp * 0.32) * q;
+  P.tilt = cl(ro, -0.7, 0.7);
+  P.tv = 0;
+  P.sv = cl(wy * 0.85, -5, 5) * q;
+  P.N = g0() + imp * 4;
+  P.hd = null;
+  const bad = Math.max(Math.abs(fb) / 0.5, Math.abs(ro) / 0.44, Math.abs(off) / 0.6);
+  P.wob = bad > 0.45 && G.air > 0.35 ? bad * 0.9 : 0;
+  if (G.air > 0.22) {
+    snd.hit(cl(imp / 10, 0.12, 0.9), 220);
+    burst(Math.round(cl(imp * 6, 6, 90)), cl(imp / 7, 0.4, 1.4));
+    buzz(90 + imp * 10, cl(imp / 11, 0.1, 1));
+    cs.shake = Math.max(cs.shake, cl(imp / 20, 0, 0.5));
+  }
+  P.wind *= 0.3;
+  P.sh = 0;
+  G.grab = null;
+}
+let ttl = { t: 9, p: V() },
+  ttlc = 0;
+function timeToLand() {
+  const p = P.pos.clone(),
+    v = P.vel.clone();
+  for (let t = 0; t < 3.2; t += 0.08) {
+    p.addScaledVector(v, 0.08);
+    v.y -= K.grav * 0.08;
+    if (p.y < world.height(p.x, p.z)) return { t, p };
+  }
+  return { t: 9, p };
+}
+function tryRail() {
+  if (P.vel.y > 3.2) return false;
+  const p = P.pos;
+  for (const r of world.rails) {
+    const a = r.pts[0],
+      b = r.pts[r.pts.length - 1];
+    if (
+      p.x < Math.min(a[0], b[0]) - 2.5 ||
+      p.x > Math.max(a[0], b[0]) + 2.5 ||
+      p.z < Math.min(a[2], b[2]) - 1 ||
+      p.z > Math.max(a[2], b[2]) + 1
+    )
+      continue;
+    for (let i = 1; i < r.pts.length; i++) {
+      const A = r.pts[i - 1],
+        B = r.pts[i],
+        l = r.cum[i] - r.cum[i - 1],
+        dx = (B[0] - A[0]) / l,
+        dy = (B[1] - A[1]) / l,
+        dz = (B[2] - A[2]) / l,
+        s = (p.x - A[0]) * dx + (p.y - A[1]) * dy + (p.z - A[2]) * dz;
+      if (s < -0.25 || s > l + 0.05) continue;
+      const cx = p.x - A[0] - dx * s,
+        cy = p.y - A[1] - dy * s,
+        cz = p.z - A[2] - dz * s,
+        lat = Math.hypot(cx, cz),
+        R = (0.27 + r.w * 0.8) * (0.5 + 0.5 * K.mag);
+      if (lat > R || cy < -0.42 || cy > 0.2 || (P.vel.y > 0.9 && cy > 0.02)) continue;
+      const vs = P.vel.x * dx + P.vel.y * dy + P.vel.z * dz;
+      if (Math.abs(vs) < 1.2) continue;
+      const S = r.cum[i - 1] + s;
+      if ((vs > 0 && S > r.len - 0.7) || (vs < 0 && S < 0.7)) continue;
+      G.on = G.air > 0.35 && Math.abs(G.spin) > 1.2 ? Math.round(Math.abs(G.spin) / (Math.PI / 2)) * 90 : 0;
+      G.onS = Math.sign(G.spin);
+      P.st = "rail";
+      P.rail = { r, s: cl(S, 0.02, r.len - 0.02), v: vs };
+      G.railT = 0;
+      G.sws = 0;
+      const f = fwd();
+      P.yaw = Math.atan2(f.x, f.z);
+      const pth = Math.atan2(dx * Math.sign(vs), dz * Math.sign(vs)),
+        rl = wrap(P.yaw - pth);
+      P.rk = Math.round(rl / (Math.PI / 2));
+      {
+        const sx = cx * Math.cos(pth) - cz * Math.sin(pth),
+          vp = P.vel.x * Math.cos(pth) - P.vel.z * Math.sin(pth);
+        P.bx = cl((-sx / R) * 0.42, -0.6, 0.6);
+        P.bxv = cl(-vp * 0.3, -1.6, 1.6);
+        P.bal = Math.abs(P.bx);
+      }
+      P.rs = 0;
+      snd.hit(0.5, 900);
+      buzz(60, 0.4);
+      return true;
+    }
+  }
+  return false;
+}
+function railName() {
+  const k = ((P.rk % 4) + 4) % 4,
+    n = (G.on ? G.on + " On, " : "") + (k % 2 ? "Rail Slide" : k == 2 ? "Switch 50-50" : "50-50");
+  return n + (G.sws ? `, ${G.sws > 1 ? G.sws + " " : ""}Switch-up` : "");
+}
 // hold a trigger: the rider sinks, deeper with more pressure. Let go: the legs spring.
-function popInput(I,dt){const v=Math.max(I.lt,I.rt,I.hold?1:0);let s=0;if(P.arm==2){if(v<.1)P.arm=0;P.held=0;return 0}if(v>.1){if(!P.arm){P.arm=1;P.held=0;P.dep=0}P.held=Math.min(1,P.held+dt/.42);P.dep=Math.max(v,P.dep*(1-1.5*dt));P.low=v*(.42+.58*P.held)}else if(P.arm==1){s=cl(P.dep*(.38+.62*P.held),.12,1);P.arm=0;P.held=0;P.low=0}return s}
+function popInput(I, dt) {
+  const v = Math.max(I.lt, I.rt, I.hold ? 1 : 0);
+  let s = 0;
+  if (P.arm == 2) {
+    if (v < 0.1) P.arm = 0;
+    P.held = 0;
+    return 0;
+  }
+  if (v > 0.1) {
+    if (!P.arm) {
+      P.arm = 1;
+      P.held = 0;
+      P.dep = 0;
+    }
+    P.held = Math.min(1, P.held + dt / 0.42);
+    P.dep = Math.max(v, P.dep * (1 - 1.5 * dt));
+    P.low = v * (0.42 + 0.58 * P.held);
+  } else if (P.arm == 1) {
+    s = cl(P.dep * (0.38 + 0.62 * P.held), 0.12, 1);
+    P.arm = 0;
+    P.held = 0;
+    P.low = 0;
+  }
+  return s;
+}
 // ---------- physics ----------
-function step(dt){const I=inp,p=P.pos,v=P.vel,g=K.grav;P.prev.copy(p);P.tk[0]=lerp(P.tk[0],Math.max(I.lt,I.tl||0,I.hold&&!I.tr?1:0),damp(14,dt));P.tk[1]=lerp(P.tk[1],Math.max(I.rt,I.tr||0,I.hold&&!I.tl?1:0),damp(14,dt));
- if(P.st=='crash'){P.ct+=dt;rag.imp=0;rag.step(dt,g);p.copy(rag.p[0]);v.copy(rag.vel);if(rag.pop){rag.pop=0;snd.hit(.8,1400)}if(rag.imp>7&&P.big&&!P.slo){P.slo=1;hat(1)}{const s=v.length();for(const q of rag.hits)if(Math.random()<Math.min(.5,(q[3]*.10+s*.018))){const k=q[3]>2?1.5:1,a=Math.random()*6.28;spray.emit(q[0],q[1]+.04,q[2],v.x*.55+Math.cos(a)*k,.7+Math.random()*(.8+s*.16+q[3]*.16),v.z*.55+Math.sin(a)*k,.35+Math.random()*.7,Math.random()<.5?.02+Math.random()*.035:.18+Math.random()*.28)}if(rag.touch>0&&s>1.2&&(P.tr=(P.tr||0)+s*dt)>.22){P.tr=0;const l=Math.hypot(v.x,v.z)||1;trL.add(p.x,world.height(p.x,p.z)+.025,p.z,v.z/l,0,-v.x/l,.24+Math.random()*.10,.9)}}hatTick(dt);if(rag.imp>1.6&&(P.hc=(P.hc||0)-dt)<=0){P.hc=.09;const k=cl(rag.imp/9);snd.hit(.12+k*.7,180+120*Math.random());burst(3+k*26|0,.35+k*.7);if(k>.4){buzz(80,k);cs.shake=Math.max(cs.shake,k*.3)}}else if(P.hc>0)P.hc-=dt;const lim=world.hd-30;if(Math.abs(p.x)>lim||Math.abs(p.z)>lim||P.ct>14)return spawn();if(world.lake&&p.y<world.lake[3]-.1&&Math.hypot(p.x-world.lake[0],p.z-world.lake[1])<world.lake[2]*1.4){note('Splash');return spawn()}if(rag.rest>1.1||(P.ct>1&&rag.vel.length()<4&&(I.e.hold||I.e.lt||I.e.rt||I.e.a)))getUp();return}
- if(P.st=='up'){P.ut+=dt*(Math.abs(I.lx)+I.lt+I.rt+(I.hold?1:0)>.4?1.7:1);if(P.ut>=UT){P.st='ground';P.arm=2;P.held=0;hat(0);const y=P.yaw;v.set(Math.sin(y)*.6,0,Math.cos(y)*.6)}return}
- const pop=popInput(I,dt);
- if(P.st=='lift'){const l=P.lift,q=world.liftPos(l.l,l.i,l.s,l.tb);P.yaw+=wrap(q.yaw-P.yaw)*damp(6,dt);const ty=l.tb?world.height(q.p.x,q.p.z):q.p.y-3.18;P.lt=Math.min(1,P.lt+dt*1.6);p.lerp(V(q.p.x+(l.tb?0:Math.sin(q.yaw)*.16),ty+(l.tb?0:.08),q.p.z+(l.tb?0:Math.cos(q.yaw)*.16)),damp(4+P.lt*26,dt));v.set(Math.sin(q.yaw)*4,0,Math.cos(q.yaw)*4);const n=l.tb?ground(p.x,p.z,v.x,v.z).n:up;P.rot.slerp(yawQ(n,P.yaw),damp(8,dt));P.n=n;if(P.lt>=1&&(pop||I.e.x)||q.left<3){P.lift=null;if(l.tb||p.y<world.height(p.x,p.z)+1.2){P.st='ground';p.y=world.height(p.x,p.z)}else{takeoff();v.y=.5}note('Off the lift')}return}
- if(P.st=='rail'){const q=P.rail,r=q.r;G.railT+=dt;let c=world.railAt(r,q.s);const sg=Math.sign(q.v);q.v+=(-c.d.y*g-sg*.085*g)*dt;q.s+=q.v*dt;c=world.railAt(r,cl(q.s,0,r.len));p.lerp(c.p,damp(30,dt));v.copy(c.d).multiplyScalar(q.v);const pth=Math.atan2(v.x,v.z),tr=4.9*K.jib;
-  // left stick turns the skis; small touches settle, big ones peel you off
-  P.rs=lerp(P.rs||0,-I.lx*tr,damp(7,dt));P.yaw+=P.rs*dt;const rel=wrap(P.yaw-pth),k=Math.round(rel/(Math.PI/2));if(k!=P.rk){if(Math.abs(k-P.rk)>=1&&(k-P.rk)%4)G.sws++;P.rk=k}const err=Math.abs(rel-k*Math.PI/2);if(Math.abs(I.lx)<.3)P.yaw-=(rel-k*Math.PI/2)*damp(13*K.mag,dt);{const u=-cl(P.bx*22+P.bxv*6.5,-2.4*K.mag,2.4*K.mag),ns=(vn(G.railT*2.3+r.len,q.s*.35)-.5)*3.0;P.bxv+=(P.bx*6.2+u-I.rx*6+ns+Math.sign(P.bx||1)*Math.max(0,err-.3)*1.5+P.rs*.10)*dt;P.bx+=P.bxv*dt;P.bal=Math.abs(P.bx)}
-  const un=up.clone().addScaledVector(c.d,-c.d.y).normalize();P.rot.slerp(yawQ(un,P.yaw),damp(20,dt));P.wind=lerp(P.wind,I.rx*1.25,damp(5,dt));P.crouch=lerp(P.crouch,.45,damp(8,dt));if(P.bal>1){const s=Math.sign(P.bx),h=Math.hypot(v.x,v.z)||1,hi=p.y-world.height(p.x,p.z);v.x+=v.z/h*s*1.7;v.z-=v.x/h*s*1.7;label(railName()+', lost balance',1);p.y+=.04;takeoff();P.wz=-s*1.6;setL();P.rcd=.6;P.rail=null;if(Math.abs(q.v)>6.5||hi>.95)crash('rail');return}
-  if(pop||(q.v>0?q.s>=r.len:q.s<=0)||Math.abs(q.v)<.4){const nm=railName();G.pend=nm;p.y+=.05;const on=G.onS,hadOn=G.on;takeoff(pop);if(pop)v.y+=(.7+1.9*pop)*K.pop;P.wy+=P.rs*.55;setL();P.rail=null;P.rcd=.4;label(nm,1);P.pz=hadOn?on:0}return}
- P.rcd=Math.max(0,(P.rcd||0)-dt);
- if(P.st=='air'){if(pop&&G.air<.12&&!P.popped){v.y+=(.5+1.3*pop)*K.pop;P.popped=1;snd.hit(.12+.2*pop,500)}G.air+=dt;G.top=Math.max(G.top,p.y);v.y-=g*dt;v.multiplyScalar(1-.0034*K.air*v.length()*dt);if((ttlc-=dt)<0){ttl=timeToLand();ttlc=.08}else ttl.t-=dt;
-  const gb=pickGrab(I);if(gb&&G.air>.12){if(!G.grab||G.grab.g!=gb.g||G.grab.s!=gb.s){G.grab=gb;G.gH=0;G.gs=gb.s}G.gH+=dt;if(G.gH>.2&&G.grabs[G.grabs.length-1]!=gb.g)G.grabs.push(gb.g)}else G.grab=null;
-  const tuck=(P.tk[0]+P.tk[1])/2,opp=I.lx*I.rx<-.12;P.sh=lerp(P.sh,opp?cl(I.lx-I.rx,-1.6,1.6)*.75:0,damp(7,dt));if(opp)G.shT+=dt;P.wind=lerp(P.wind,I.rx,damp(5,dt));
-  // momentum is conserved. Tucking speeds you up, opening slows you down. Arms can only nudge.
-  const J=inertia(),iq=P.rot.clone().invert(),Lb=RB.L.clone().applyQuaternion(iq);if(!opp&&!G.grab){Lb.y-=I.rx*1.5*K.spin*J.y*dt;Lb.x+=I.ry*1.25*K.flip*J.x*dt}Lb.multiplyScalar(Math.exp(-.03*dt));RB.L.copy(Lb).applyQuaternion(P.rot);
-  const w=V(Lb.x/J.x,Lb.y/J.y,Lb.z/J.z),gn=world.grad(ttl.p.x,ttl.p.z,1.2),nn=V(-gn[0],1,-gn[1]).normalize(),vy=Math.atan2(v.x,v.z),f=fwd(),y=Math.atan2(f.x,f.z),tq=yawQ(nn,vy+(Math.abs(wrap(y-vy))>Math.PI/2?Math.PI:0)),e=iq.clone().multiply(tq);if(e.w<0){e.x*=-1;e.y*=-1;e.z*=-1;e.w*=-1}const an=2*Math.acos(Math.min(1,e.w)),sn=Math.sqrt(1-e.w*e.w)||1,u=V();
-  // balance reflex: limited in speed, so a bad takeoff stays a bad takeoff
-  {const A=(1.7+(ttl.t<.5?.7:0))*K.land*(G.grab?.6:1),nb=nn.clone().applyQuaternion(iq),tl=Math.acos(cl(nb.y,-1,1));if(tl<1.0&&Math.abs(w.x)<2&&Math.abs(I.ry)<.25){const q=Math.hypot(nb.x,nb.z)||1;u.x=nb.z/q*tl*3.2-w.x;u.z=-nb.x/q*tl*3.2-w.z}
-   if(an<1.15&&Math.abs(I.rx)<.25&&Math.abs(w.y)<2.4)u.y=e.y/sn*an*3.2-w.y;u.clampLength(0,A)}
-  const gk=G.grab?0:1;if(!opp)u.y-=I.lx*1.05*gk;if(gk&&Math.abs(I.ly)>.05){const h=Math.hypot(v.x,v.z)||1;u.add(V(v.z/h,0,-v.x/h).applyQuaternion(iq).multiplyScalar(I.ly*1.25))}P.trm.lerp(u.applyQuaternion(P.rot),damp(8,dt));w.add(P.trm.clone().applyQuaternion(iq));{const l=P.trm.length();if(l>1e-3)RB.L.applyQuaternion(new T.Quaternion().setFromAxisAngle(P.trm.clone().divideScalar(l),l*dt))}P.wx=w.x;P.wy=w.y;P.wz=w.z;const wl=w.length();if(wl>1e-4)P.rot.multiply(new T.Quaternion().setFromAxisAngle(w.clone().divideScalar(wl),wl*dt)).normalize();G.spin+=w.y*dt;G.flip+=w.x*dt;G.tot+=RB.L.lengthSq()>1?w.clone().applyQuaternion(P.rot).dot(RB.L.clone().normalize())*dt:w.y*dt;{const uy=up.clone().applyQuaternion(P.rot).y;if(uy<-.25)G.inv=1;else if(uy>.25&&G.inv){G.inv=0;G.nf++}}
-  p.addScaledVector(v,dt);P.crouch=lerp(P.crouch,G.grab?1.06:G.air<.22&&P.popped?-.04:.20+.85*tuck,damp(7,dt));P.tilt=(P.tilt||0)*Math.exp(-5*dt);P.hd=null;if(!P.rcd&&tryRail())return;const h=world.height(p.x,p.z);if(p.y<=h){land(ground(p.x,p.z,v.x,v.z));return}}
- else{const gr=ground(p.x,p.z,v.x,v.z),n=gr.n;const sl0=Math.asin(cl(P.n.dot(v.clone().normalize()),-1,1));P.n.lerp(n,damp(34,dt)).normalize();const contact=p.y<=gr.h+.02;let sp=v.length();const f=V(Math.sin(P.yaw),0,Math.cos(P.yaw));f.addScaledVector(n,-f.dot(n)).normalize();const side=n.clone().cross(f),pi=world.piste(p.x,p.z);P.wind=lerp(P.wind,I.rx*1.3,damp(3.6,dt));
-  const stop=Math.abs(I.lx)>.55&&I.ly<-.55,pr=!stop&&Math.abs(I.ly)>.5&&Math.abs(I.lx)<.75?I.ly:0,bd=sk.bd;P.press=lerp(P.press,pr,damp(9,dt));P.stop=lerp(P.stop||0,stop?1:0,damp(9,dt));
-  v.y-=g*dt;let N=0;if(contact){const q=v.dot(n);if(q<-6.8*K.tough&&sp>6){why='';crash('solid',-q*.6);return}if(q<0){N=-q/dt;const s0=v.length();v.addScaledVector(n,-q);const s1=v.length();if(s1>1&&-q<3)v.multiplyScalar(Math.min(1,1+(s0-s1)/s1*.8))}}
-  P.N=lerp(P.N??g,Math.min(N,55),damp(22,dt));
-  if(contact){let a=v.dot(f),l=v.dot(side);const sp0=sp;P.lean=lerp(P.lean,I.lx,damp(12,dt));const lx=P.lean,al=Math.abs(lx),sL=Math.sign(lx),pressing=Math.abs(P.press)>.4,vy=Math.atan2(v.x,v.z),o=sp>1?wrap(P.yaw-vy):0,back=Math.abs(o)>Math.PI/2,sg=back?wrap(o+Math.PI):o,be=Math.abs(sg);
-   // the lean you can hold depends on speed: slow skis cannot support a leaning body
-   const Rs=bd?9:14,lim=Math.min(.92,Math.asin(Math.min(.80,sp*sp/(g*Rs)))),want=lx*lim*(pressing?.3:1),w0=bd?34:46;P.tv=(P.tv||0)+((want-(P.tilt||0))*w0-(P.tv||0)*(bd?9.6:11.4))*dt;P.tilt=cl((P.tilt||0)+P.tv*dt,-1.15,1.15);const T0=P.tilt,aT=Math.abs(T0);
-   if(Math.abs(P.sv||0)>.02){P.yaw+=P.sv*dt;P.sv*=Math.exp(-4.6*dt)}
-   if(pressing){P.wy=lerp(P.wy||0,-(I.rx*3.9+I.lx*1.9),damp(5,dt));P.yaw+=P.wy*dt;G.butter=(G.butter||0)+P.wy*dt;G.butT=(G.butT||0)+dt;if(G.butT>.3){const s=Math.round(Math.abs(G.butter)/Math.PI)*180;label((P.press>0?'Nose':'Tail')+' Butter'+(s?' '+s:''))}}
-   else{if(G.butT>.3){const s=Math.round(Math.abs(G.butter)/Math.PI)*180;label('Butter'+(s?' '+s:''),1)}G.butT=G.butter=0;P.wy=0}
-   // carving: the edge bends the ski and the ski draws the arc. Full stick pivots the skis into a skid.
-   const piv=Math.max(cl((al-.74)/.26)*(1-P.stop),P.stop),bm=P.stop>.3?1.35:.62;let om=pressing?0:g*Math.tan(T0)/Math.max(sp,4.5)*K.turn*(P.stop>.3?1:cl((.98-(-Math.sign(T0)*sg>0?be:0))/.4));if(!pressing){om+=sL*piv*(P.stop>.3?4.2:1.7)*cl(1-(-sL*sg>0?be:0)/bm);om+=lx*1.25*cl(1-sp/6)}P.yaw-=om*dt;if(al<.12&&sp>1.5&&!pressing)P.yaw-=sg*damp(3.8,dt);
-   // the snow can only push back so hard. Ask for more and the edge lets go.
-   const mu=pressing?.10:lerp(.30,lerp(.86,1.24,pi)*K.grip,cl(aT/.16+be*.5))*(1-.52*piv)+P.stop*.10,cap=mu*P.N,dl=Math.min(Math.abs(l),cap*dt);l-=Math.sign(l)*dl;const need=g*Math.tan(aT),got=dl/dt;
-   if(aT>.42&&!pressing&&P.stop<.3)P.imb=Math.max(0,(P.imb||0)+((need-got)/g-.50)*dt*1.5);else P.imb=Math.max(0,(P.imb||0)-dt*2);if(P.imb>.42*K.tough){P.imb=0;why='Edge washed out';crash('fall',2);return}
-   if(be>1.02&&sp>8&&P.stop<.3&&!pressing)P.cat=(P.cat||0)+dt;else P.cat=0;if(P.cat>.34*K.tough){P.cat=0;why='Caught an edge';crash('edge',3);return}
-   P.slip=lerp(P.slip,Math.abs(l)+aT*sp*.06,damp(12,dt));v.copy(f).multiplyScalar(a).addScaledVector(side,l);sp=v.length();
-   // wind and wax: going down on the trigger is also a tuck
-   const lo=cl(P.crouch),dr=(.0040-.0019*lo)*sp*sp*K.air+(.043*P.N+(1-pi)*(.22+sp*.030))*K.drag;if(sp>0)v.multiplyScalar(Math.max(0,1-dr*dt/Math.max(sp,.3)));
-   if(sp<4&&P.stop<.2&&!pressing){const k=(1-sp/4)*2.2+Math.max(0,f.y*(back?-1:1))*g;v.addScaledVector(f,k*(back?-1:1)*dt);P.skate=1-sp/4}else P.skate=0;
-   if(sp<1.2&&P.stop<.2){const gd=world.grad(p.x,p.z,4);P.yaw+=wrap(Math.atan2(-gd[0],-gd[1])-P.yaw)*damp(I.lx?0:1.2,dt)}
-   // fore and aft balance over the feet
-   const pt=Math.asin(cl(f.y*(back?-1:1),-1,1)),dp=cl((pt-(P.pp??pt))/dt,-6,6),dc=cl((sp0-v.length())/dt,-8,16);P.pp=pt;P.bf=P.bf||0;const tg=stop?0:I.ly*.5,Am=(6.4+3.2*Math.abs(I.ly))*(.35+.65*K.brace),au=cl((tg-P.bf)*24-(P.bfv||0)*7,-Am,Am);P.bfv=(P.bfv||0)+(P.bf*5.2+au+dc*.13-dp*.9*Math.min(1,sp/8))*dt;P.bf+=P.bfv*dt;if(Math.abs(P.bf)>1&&sp>3){why=P.bf<0?'Lost it backwards':'Went over the front';P.bfv=0;const b=P.bf;P.bf=0;P.wx=b*2.4;crash('fall',2);return}if(Math.abs(P.bf)>.55)P.wob=Math.max(P.wob||0,(Math.abs(P.bf)-.4)*1.2)}
-  P.land=Math.max(0,(P.land||0)-dt*2.6);P.wob=Math.max(0,(P.wob||0)-dt);const trig=P.arm==1;P.crouch=lerp(P.crouch,Math.max(trig?.10+.92*(P.low||0):0,.06+P.land*.95,Math.abs(P.tilt||0)*.34,Math.abs(P.wind)*.16),damp(trig?15:11,dt));
-  P.rot.slerp(yawQ(P.n,P.yaw),damp(30,dt));p.addScaledVector(v,dt);const h=world.height(p.x,p.z);
-  if(pop&&p.y<h+.35){const w=(.6+2.2*pop)*K.pop;v.addScaledVector(P.n,w*.78);v.y+=w*.24;p.y=Math.max(p.y,h)+.05;takeoff(pop);P.crouch=-.06;sk.kick(3.6*pop,.4);sk.fv.set(-3*pop,-6*pop);snd.hit(.12+.2*pop,500);return}
-  if(p.y<h)p.y=h;else if(p.y>h+.12){takeoff()}if(P.st=='air'&&!P.rcd)tryRail()}
- if(P.st!='crash'&&P.st!='rail'){const sp=v.length(),t=world.hitTree(p.x,p.y,p.z,.5)||world.hitRock(p.x,p.y,p.z)||world.hitHouse(p.x,p.y,p.z);if(t){const l=Math.hypot(...t)||1;if(sp>5.5){v.x=v.x*.1-t[0]/l*3;v.z=v.z*.1-t[1]/l*3;v.multiplyScalar(1);crash('solid',sp*.6)}else{p.x-=t[0]/l*.3;p.z-=t[1]/l*.3;v.multiplyScalar(.5)}}}
- if(world.lake&&p.y<world.lake[3]+.05&&Math.hypot(p.x-world.lake[0],p.z-world.lake[1])<world.lake[2]*1.4){note('Splash');snd.hit(.8,150);spawn()}const lim=world.hd-40;if(Math.abs(p.x)>lim||Math.abs(p.z)>lim)spawn()}
+function step(dt) {
+  const I = inp,
+    p = P.pos,
+    v = P.vel,
+    g = K.grav;
+  P.prev.copy(p);
+  P.tk[0] = lerp(P.tk[0], Math.max(I.lt, I.tl || 0, I.hold && !I.tr ? 1 : 0), damp(14, dt));
+  P.tk[1] = lerp(P.tk[1], Math.max(I.rt, I.tr || 0, I.hold && !I.tl ? 1 : 0), damp(14, dt));
+  if (P.st == "crash") {
+    P.ct += dt;
+    rag.imp = 0;
+    rag.step(dt, g);
+    p.copy(rag.p[0]);
+    v.copy(rag.vel);
+    if (rag.pop) {
+      rag.pop = 0;
+      snd.hit(0.8, 1400);
+    }
+    if (rag.imp > 7 && P.big && !P.slo) {
+      P.slo = 1;
+      hat(1);
+    }
+    {
+      const s = v.length();
+      for (const q of rag.hits)
+        if (Math.random() < Math.min(0.5, q[3] * 0.1 + s * 0.018)) {
+          const k = q[3] > 2 ? 1.5 : 1,
+            a = Math.random() * 6.28;
+          spray.emit(
+            q[0],
+            q[1] + 0.04,
+            q[2],
+            v.x * 0.55 + Math.cos(a) * k,
+            0.7 + Math.random() * (0.8 + s * 0.16 + q[3] * 0.16),
+            v.z * 0.55 + Math.sin(a) * k,
+            0.35 + Math.random() * 0.7,
+            Math.random() < 0.5 ? 0.02 + Math.random() * 0.035 : 0.18 + Math.random() * 0.28,
+          );
+        }
+      if (rag.touch > 0 && s > 1.2 && (P.tr = (P.tr || 0) + s * dt) > 0.22) {
+        P.tr = 0;
+        const l = Math.hypot(v.x, v.z) || 1;
+        trL.add(p.x, world.height(p.x, p.z) + 0.025, p.z, v.z / l, 0, -v.x / l, 0.24 + Math.random() * 0.1, 0.9);
+      }
+    }
+    hatTick(dt);
+    if (rag.imp > 1.6 && (P.hc = (P.hc || 0) - dt) <= 0) {
+      P.hc = 0.09;
+      const k = cl(rag.imp / 9);
+      snd.hit(0.12 + k * 0.7, 180 + 120 * Math.random());
+      burst((3 + k * 26) | 0, 0.35 + k * 0.7);
+      if (k > 0.4) {
+        buzz(80, k);
+        cs.shake = Math.max(cs.shake, k * 0.3);
+      }
+    } else if (P.hc > 0) P.hc -= dt;
+    const lim = world.hd - 30;
+    if (Math.abs(p.x) > lim || Math.abs(p.z) > lim || P.ct > 14) return spawn();
+    if (world.lake && p.y < world.lake[3] - 0.1 && Math.hypot(p.x - world.lake[0], p.z - world.lake[1]) < world.lake[2] * 1.4) {
+      note("Splash");
+      return spawn();
+    }
+    if (rag.rest > 1.1 || (P.ct > 1 && rag.vel.length() < 4 && (I.e.hold || I.e.lt || I.e.rt || I.e.a))) getUp();
+    return;
+  }
+  if (P.st == "up") {
+    P.ut += dt * (Math.abs(I.lx) + I.lt + I.rt + (I.hold ? 1 : 0) > 0.4 ? 1.7 : 1);
+    if (P.ut >= UT) {
+      P.st = "ground";
+      P.arm = 2;
+      P.held = 0;
+      hat(0);
+      const y = P.yaw;
+      v.set(Math.sin(y) * 0.6, 0, Math.cos(y) * 0.6);
+    }
+    return;
+  }
+  const pop = popInput(I, dt);
+  if (P.st == "lift") {
+    const l = P.lift,
+      q = world.liftPos(l.l, l.i, l.s, l.tb);
+    P.yaw += wrap(q.yaw - P.yaw) * damp(6, dt);
+    const ty = l.tb ? world.height(q.p.x, q.p.z) : q.p.y - 3.18;
+    P.lt = Math.min(1, P.lt + dt * 1.6);
+    p.lerp(
+      V(q.p.x + (l.tb ? 0 : Math.sin(q.yaw) * 0.16), ty + (l.tb ? 0 : 0.08), q.p.z + (l.tb ? 0 : Math.cos(q.yaw) * 0.16)),
+      damp(4 + P.lt * 26, dt),
+    );
+    v.set(Math.sin(q.yaw) * 4, 0, Math.cos(q.yaw) * 4);
+    const n = l.tb ? ground(p.x, p.z, v.x, v.z).n : up;
+    P.rot.slerp(yawQ(n, P.yaw), damp(8, dt));
+    P.n = n;
+    if ((P.lt >= 1 && (pop || I.e.x)) || q.left < 3) {
+      P.lift = null;
+      if (l.tb || p.y < world.height(p.x, p.z) + 1.2) {
+        P.st = "ground";
+        p.y = world.height(p.x, p.z);
+      } else {
+        takeoff();
+        v.y = 0.5;
+      }
+      note("Off the lift");
+    }
+    return;
+  }
+  if (P.st == "rail") {
+    const q = P.rail,
+      r = q.r;
+    G.railT += dt;
+    let c = world.railAt(r, q.s);
+    const sg = Math.sign(q.v);
+    q.v += (-c.d.y * g - sg * 0.085 * g) * dt;
+    q.s += q.v * dt;
+    c = world.railAt(r, cl(q.s, 0, r.len));
+    p.lerp(c.p, damp(30, dt));
+    v.copy(c.d).multiplyScalar(q.v);
+    const pth = Math.atan2(v.x, v.z),
+      tr = 4.9 * K.jib;
+    // left stick turns the skis; small touches settle, big ones peel you off
+    P.rs = lerp(P.rs || 0, -I.lx * tr, damp(7, dt));
+    P.yaw += P.rs * dt;
+    const rel = wrap(P.yaw - pth),
+      k = Math.round(rel / (Math.PI / 2));
+    if (k != P.rk) {
+      if (Math.abs(k - P.rk) >= 1 && (k - P.rk) % 4) G.sws++;
+      P.rk = k;
+    }
+    const err = Math.abs(rel - (k * Math.PI) / 2);
+    if (Math.abs(I.lx) < 0.3) P.yaw -= (rel - (k * Math.PI) / 2) * damp(13 * K.mag, dt);
+    {
+      const u = -cl(P.bx * 22 + P.bxv * 6.5, -2.4 * K.mag, 2.4 * K.mag),
+        ns = (vn(G.railT * 2.3 + r.len, q.s * 0.35) - 0.5) * 3.0;
+      P.bxv += (P.bx * 6.2 + u - I.rx * 6 + ns + Math.sign(P.bx || 1) * Math.max(0, err - 0.3) * 1.5 + P.rs * 0.1) * dt;
+      P.bx += P.bxv * dt;
+      P.bal = Math.abs(P.bx);
+    }
+    const un = up.clone().addScaledVector(c.d, -c.d.y).normalize();
+    P.rot.slerp(yawQ(un, P.yaw), damp(20, dt));
+    P.wind = lerp(P.wind, I.rx * 1.25, damp(5, dt));
+    P.crouch = lerp(P.crouch, 0.45, damp(8, dt));
+    if (P.bal > 1) {
+      const s = Math.sign(P.bx),
+        h = Math.hypot(v.x, v.z) || 1,
+        hi = p.y - world.height(p.x, p.z);
+      v.x += (v.z / h) * s * 1.7;
+      v.z -= (v.x / h) * s * 1.7;
+      label(railName() + ", lost balance", 1);
+      p.y += 0.04;
+      takeoff();
+      P.wz = -s * 1.6;
+      setL();
+      P.rcd = 0.6;
+      P.rail = null;
+      if (Math.abs(q.v) > 6.5 || hi > 0.95) crash("rail");
+      return;
+    }
+    if (pop || (q.v > 0 ? q.s >= r.len : q.s <= 0) || Math.abs(q.v) < 0.4) {
+      const nm = railName();
+      G.pend = nm;
+      p.y += 0.05;
+      const on = G.onS,
+        hadOn = G.on;
+      takeoff(pop);
+      if (pop) v.y += (0.7 + 1.9 * pop) * K.pop;
+      P.wy += P.rs * 0.55;
+      setL();
+      P.rail = null;
+      P.rcd = 0.4;
+      label(nm, 1);
+      P.pz = hadOn ? on : 0;
+    }
+    return;
+  }
+  P.rcd = Math.max(0, (P.rcd || 0) - dt);
+  if (P.st == "air") {
+    if (pop && G.air < 0.12 && !P.popped) {
+      v.y += (0.5 + 1.3 * pop) * K.pop;
+      P.popped = 1;
+      snd.hit(0.12 + 0.2 * pop, 500);
+    }
+    G.air += dt;
+    G.top = Math.max(G.top, p.y);
+    v.y -= g * dt;
+    v.multiplyScalar(1 - 0.0034 * K.air * v.length() * dt);
+    if ((ttlc -= dt) < 0) {
+      ttl = timeToLand();
+      ttlc = 0.08;
+    } else ttl.t -= dt;
+    const gb = pickGrab(I);
+    if (gb && G.air > 0.12) {
+      if (!G.grab || G.grab.g != gb.g || G.grab.s != gb.s) {
+        G.grab = gb;
+        G.gH = 0;
+        G.gs = gb.s;
+      }
+      G.gH += dt;
+      if (G.gH > 0.2 && G.grabs[G.grabs.length - 1] != gb.g) G.grabs.push(gb.g);
+    } else G.grab = null;
+    const tuck = (P.tk[0] + P.tk[1]) / 2,
+      opp = I.lx * I.rx < -0.12;
+    P.sh = lerp(P.sh, opp ? cl(I.lx - I.rx, -1.6, 1.6) * 0.75 : 0, damp(7, dt));
+    if (opp) G.shT += dt;
+    P.wind = lerp(P.wind, I.rx, damp(5, dt));
+    // momentum is conserved. Tucking speeds you up, opening slows you down. Arms can only nudge.
+    const J = inertia(),
+      iq = P.rot.clone().invert(),
+      Lb = RB.L.clone().applyQuaternion(iq);
+    if (!opp && !G.grab) {
+      Lb.y -= I.rx * 1.5 * K.spin * J.y * dt;
+      Lb.x += I.ry * 1.25 * K.flip * J.x * dt;
+    }
+    Lb.multiplyScalar(Math.exp(-0.03 * dt));
+    RB.L.copy(Lb).applyQuaternion(P.rot);
+    const w = V(Lb.x / J.x, Lb.y / J.y, Lb.z / J.z),
+      gn = world.grad(ttl.p.x, ttl.p.z, 1.2),
+      nn = V(-gn[0], 1, -gn[1]).normalize(),
+      vy = Math.atan2(v.x, v.z),
+      f = fwd(),
+      y = Math.atan2(f.x, f.z),
+      tq = yawQ(nn, vy + (Math.abs(wrap(y - vy)) > Math.PI / 2 ? Math.PI : 0)),
+      e = iq.clone().multiply(tq);
+    if (e.w < 0) {
+      e.x *= -1;
+      e.y *= -1;
+      e.z *= -1;
+      e.w *= -1;
+    }
+    const an = 2 * Math.acos(Math.min(1, e.w)),
+      sn = Math.sqrt(1 - e.w * e.w) || 1,
+      u = V();
+    // balance reflex: limited in speed, so a bad takeoff stays a bad takeoff
+    {
+      const A = (1.7 + (ttl.t < 0.5 ? 0.7 : 0)) * K.land * (G.grab ? 0.6 : 1),
+        nb = nn.clone().applyQuaternion(iq),
+        tl = Math.acos(cl(nb.y, -1, 1));
+      if (tl < 1.0 && Math.abs(w.x) < 2 && Math.abs(I.ry) < 0.25) {
+        const q = Math.hypot(nb.x, nb.z) || 1;
+        u.x = (nb.z / q) * tl * 3.2 - w.x;
+        u.z = (-nb.x / q) * tl * 3.2 - w.z;
+      }
+      if (an < 1.15 && Math.abs(I.rx) < 0.25 && Math.abs(w.y) < 2.4) u.y = (e.y / sn) * an * 3.2 - w.y;
+      u.clampLength(0, A);
+    }
+    const gk = G.grab ? 0 : 1;
+    if (!opp) u.y -= I.lx * 1.05 * gk;
+    if (gk && Math.abs(I.ly) > 0.05) {
+      const h = Math.hypot(v.x, v.z) || 1;
+      u.add(
+        V(v.z / h, 0, -v.x / h)
+          .applyQuaternion(iq)
+          .multiplyScalar(I.ly * 1.25),
+      );
+    }
+    P.trm.lerp(u.applyQuaternion(P.rot), damp(8, dt));
+    w.add(P.trm.clone().applyQuaternion(iq));
+    {
+      const l = P.trm.length();
+      if (l > 1e-3) RB.L.applyQuaternion(new T.Quaternion().setFromAxisAngle(P.trm.clone().divideScalar(l), l * dt));
+    }
+    P.wx = w.x;
+    P.wy = w.y;
+    P.wz = w.z;
+    const wl = w.length();
+    if (wl > 1e-4) P.rot.multiply(new T.Quaternion().setFromAxisAngle(w.clone().divideScalar(wl), wl * dt)).normalize();
+    G.spin += w.y * dt;
+    G.flip += w.x * dt;
+    G.tot += RB.L.lengthSq() > 1 ? w.clone().applyQuaternion(P.rot).dot(RB.L.clone().normalize()) * dt : w.y * dt;
+    {
+      const uy = up.clone().applyQuaternion(P.rot).y;
+      if (uy < -0.25) G.inv = 1;
+      else if (uy > 0.25 && G.inv) {
+        G.inv = 0;
+        G.nf++;
+      }
+    }
+    p.addScaledVector(v, dt);
+    P.crouch = lerp(P.crouch, G.grab ? 1.06 : G.air < 0.22 && P.popped ? -0.04 : 0.2 + 0.85 * tuck, damp(7, dt));
+    P.tilt = (P.tilt || 0) * Math.exp(-5 * dt);
+    P.hd = null;
+    if (!P.rcd && tryRail()) return;
+    const h = world.height(p.x, p.z);
+    if (p.y <= h) {
+      land(ground(p.x, p.z, v.x, v.z));
+      return;
+    }
+  } else {
+    const gr = ground(p.x, p.z, v.x, v.z),
+      n = gr.n;
+    const sl0 = Math.asin(cl(P.n.dot(v.clone().normalize()), -1, 1));
+    P.n.lerp(n, damp(34, dt)).normalize();
+    const contact = p.y <= gr.h + 0.02;
+    let sp = v.length();
+    const f = V(Math.sin(P.yaw), 0, Math.cos(P.yaw));
+    f.addScaledVector(n, -f.dot(n)).normalize();
+    const side = n.clone().cross(f),
+      pi = world.piste(p.x, p.z);
+    P.wind = lerp(P.wind, I.rx * 1.3, damp(3.6, dt));
+    const stop = Math.abs(I.lx) > 0.55 && I.ly < -0.55,
+      pr = !stop && Math.abs(I.ly) > 0.5 && Math.abs(I.lx) < 0.75 ? I.ly : 0,
+      bd = sk.bd;
+    P.press = lerp(P.press, pr, damp(9, dt));
+    P.stop = lerp(P.stop || 0, stop ? 1 : 0, damp(9, dt));
+    v.y -= g * dt;
+    let N = 0;
+    if (contact) {
+      const q = v.dot(n);
+      if (q < -6.8 * K.tough && sp > 6) {
+        why = "";
+        crash("solid", -q * 0.6);
+        return;
+      }
+      if (q < 0) {
+        N = -q / dt;
+        const s0 = v.length();
+        v.addScaledVector(n, -q);
+        const s1 = v.length();
+        if (s1 > 1 && -q < 3) v.multiplyScalar(Math.min(1, 1 + ((s0 - s1) / s1) * 0.8));
+      }
+    }
+    P.N = lerp(P.N ?? g, Math.min(N, 55), damp(22, dt));
+    if (contact) {
+      let a = v.dot(f),
+        l = v.dot(side);
+      const sp0 = sp;
+      P.lean = lerp(P.lean, I.lx, damp(12, dt));
+      const lx = P.lean,
+        al = Math.abs(lx),
+        sL = Math.sign(lx),
+        pressing = Math.abs(P.press) > 0.4,
+        vy = Math.atan2(v.x, v.z),
+        o = sp > 1 ? wrap(P.yaw - vy) : 0,
+        back = Math.abs(o) > Math.PI / 2,
+        sg = back ? wrap(o + Math.PI) : o,
+        be = Math.abs(sg);
+      // the lean you can hold depends on speed: slow skis cannot support a leaning body
+      const Rs = bd ? 9 : 14,
+        lim = Math.min(0.92, Math.asin(Math.min(0.8, (sp * sp) / (g * Rs)))),
+        want = lx * lim * (pressing ? 0.3 : 1),
+        w0 = bd ? 34 : 46;
+      P.tv = (P.tv || 0) + ((want - (P.tilt || 0)) * w0 - (P.tv || 0) * (bd ? 9.6 : 11.4)) * dt;
+      P.tilt = cl((P.tilt || 0) + P.tv * dt, -1.15, 1.15);
+      const T0 = P.tilt,
+        aT = Math.abs(T0);
+      if (Math.abs(P.sv || 0) > 0.02) {
+        P.yaw += P.sv * dt;
+        P.sv *= Math.exp(-4.6 * dt);
+      }
+      if (pressing) {
+        P.wy = lerp(P.wy || 0, -(I.rx * 3.9 + I.lx * 1.9), damp(5, dt));
+        P.yaw += P.wy * dt;
+        G.butter = (G.butter || 0) + P.wy * dt;
+        G.butT = (G.butT || 0) + dt;
+        if (G.butT > 0.3) {
+          const s = Math.round(Math.abs(G.butter) / Math.PI) * 180;
+          label((P.press > 0 ? "Nose" : "Tail") + " Butter" + (s ? " " + s : ""));
+        }
+      } else {
+        if (G.butT > 0.3) {
+          const s = Math.round(Math.abs(G.butter) / Math.PI) * 180;
+          label("Butter" + (s ? " " + s : ""), 1);
+        }
+        G.butT = G.butter = 0;
+        P.wy = 0;
+      }
+      // carving: the edge bends the ski and the ski draws the arc. Full stick pivots the skis into a skid.
+      const piv = Math.max(cl((al - 0.74) / 0.26) * (1 - P.stop), P.stop),
+        bm = P.stop > 0.3 ? 1.35 : 0.62;
+      let om = pressing
+        ? 0
+        : ((g * Math.tan(T0)) / Math.max(sp, 4.5)) *
+          K.turn *
+          (P.stop > 0.3 ? 1 : cl((0.98 - (-Math.sign(T0) * sg > 0 ? be : 0)) / 0.4));
+      if (!pressing) {
+        om += sL * piv * (P.stop > 0.3 ? 4.2 : 1.7) * cl(1 - (-sL * sg > 0 ? be : 0) / bm);
+        om += lx * 1.25 * cl(1 - sp / 6);
+      }
+      P.yaw -= om * dt;
+      if (al < 0.12 && sp > 1.5 && !pressing) P.yaw -= sg * damp(3.8, dt);
+      // the snow can only push back so hard. Ask for more and the edge lets go.
+      const mu = pressing
+          ? 0.1
+          : lerp(0.3, lerp(0.86, 1.24, pi) * K.grip, cl(aT / 0.16 + be * 0.5)) * (1 - 0.52 * piv) + P.stop * 0.1,
+        cap = mu * P.N,
+        dl = Math.min(Math.abs(l), cap * dt);
+      l -= Math.sign(l) * dl;
+      const need = g * Math.tan(aT),
+        got = dl / dt;
+      if (aT > 0.42 && !pressing && P.stop < 0.3) P.imb = Math.max(0, (P.imb || 0) + ((need - got) / g - 0.5) * dt * 1.5);
+      else P.imb = Math.max(0, (P.imb || 0) - dt * 2);
+      if (P.imb > 0.42 * K.tough) {
+        P.imb = 0;
+        why = "Edge washed out";
+        crash("fall", 2);
+        return;
+      }
+      if (be > 1.02 && sp > 8 && P.stop < 0.3 && !pressing) P.cat = (P.cat || 0) + dt;
+      else P.cat = 0;
+      if (P.cat > 0.34 * K.tough) {
+        P.cat = 0;
+        why = "Caught an edge";
+        crash("edge", 3);
+        return;
+      }
+      P.slip = lerp(P.slip, Math.abs(l) + aT * sp * 0.06, damp(12, dt));
+      v.copy(f).multiplyScalar(a).addScaledVector(side, l);
+      sp = v.length();
+      // wind and wax: going down on the trigger is also a tuck
+      const lo = cl(P.crouch),
+        dr = (0.004 - 0.0019 * lo) * sp * sp * K.air + (0.043 * P.N + (1 - pi) * (0.22 + sp * 0.03)) * K.drag;
+      if (sp > 0) v.multiplyScalar(Math.max(0, 1 - (dr * dt) / Math.max(sp, 0.3)));
+      if (sp < 4 && P.stop < 0.2 && !pressing) {
+        const k = (1 - sp / 4) * 2.2 + Math.max(0, f.y * (back ? -1 : 1)) * g;
+        v.addScaledVector(f, k * (back ? -1 : 1) * dt);
+        P.skate = 1 - sp / 4;
+      } else P.skate = 0;
+      if (sp < 1.2 && P.stop < 0.2) {
+        const gd = world.grad(p.x, p.z, 4);
+        P.yaw += wrap(Math.atan2(-gd[0], -gd[1]) - P.yaw) * damp(I.lx ? 0 : 1.2, dt);
+      }
+      // fore and aft balance over the feet
+      const pt = Math.asin(cl(f.y * (back ? -1 : 1), -1, 1)),
+        dp = cl((pt - (P.pp ?? pt)) / dt, -6, 6),
+        dc = cl((sp0 - v.length()) / dt, -8, 16);
+      P.pp = pt;
+      P.bf = P.bf || 0;
+      const tg = stop ? 0 : I.ly * 0.5,
+        Am = (6.4 + 3.2 * Math.abs(I.ly)) * (0.35 + 0.65 * K.brace),
+        au = cl((tg - P.bf) * 24 - (P.bfv || 0) * 7, -Am, Am);
+      P.bfv = (P.bfv || 0) + (P.bf * 5.2 + au + dc * 0.13 - dp * 0.9 * Math.min(1, sp / 8)) * dt;
+      P.bf += P.bfv * dt;
+      if (Math.abs(P.bf) > 1 && sp > 3) {
+        why = P.bf < 0 ? "Lost it backwards" : "Went over the front";
+        P.bfv = 0;
+        const b = P.bf;
+        P.bf = 0;
+        P.wx = b * 2.4;
+        crash("fall", 2);
+        return;
+      }
+      if (Math.abs(P.bf) > 0.55) P.wob = Math.max(P.wob || 0, (Math.abs(P.bf) - 0.4) * 1.2);
+    }
+    P.land = Math.max(0, (P.land || 0) - dt * 2.6);
+    P.wob = Math.max(0, (P.wob || 0) - dt);
+    const trig = P.arm == 1;
+    P.crouch = lerp(
+      P.crouch,
+      Math.max(trig ? 0.1 + 0.92 * (P.low || 0) : 0, 0.06 + P.land * 0.95, Math.abs(P.tilt || 0) * 0.34, Math.abs(P.wind) * 0.16),
+      damp(trig ? 15 : 11, dt),
+    );
+    P.rot.slerp(yawQ(P.n, P.yaw), damp(30, dt));
+    p.addScaledVector(v, dt);
+    const h = world.height(p.x, p.z);
+    if (pop && p.y < h + 0.35) {
+      const w = (0.6 + 2.2 * pop) * K.pop;
+      v.addScaledVector(P.n, w * 0.78);
+      v.y += w * 0.24;
+      p.y = Math.max(p.y, h) + 0.05;
+      takeoff(pop);
+      P.crouch = -0.06;
+      sk.kick(3.6 * pop, 0.4);
+      sk.fv.set(-3 * pop, -6 * pop);
+      snd.hit(0.12 + 0.2 * pop, 500);
+      return;
+    }
+    if (p.y < h) p.y = h;
+    else if (p.y > h + 0.12) {
+      takeoff();
+    }
+    if (P.st == "air" && !P.rcd) tryRail();
+  }
+  if (P.st != "crash" && P.st != "rail") {
+    const sp = v.length(),
+      t = world.hitTree(p.x, p.y, p.z, 0.5) || world.hitRock(p.x, p.y, p.z) || world.hitHouse(p.x, p.y, p.z);
+    if (t) {
+      const l = Math.hypot(...t) || 1;
+      if (sp > 5.5) {
+        v.x = v.x * 0.1 - (t[0] / l) * 3;
+        v.z = v.z * 0.1 - (t[1] / l) * 3;
+        v.multiplyScalar(1);
+        crash("solid", sp * 0.6);
+      } else {
+        p.x -= (t[0] / l) * 0.3;
+        p.z -= (t[1] / l) * 0.3;
+        v.multiplyScalar(0.5);
+      }
+    }
+  }
+  if (world.lake && p.y < world.lake[3] + 0.05 && Math.hypot(p.x - world.lake[0], p.z - world.lake[1]) < world.lake[2] * 1.4) {
+    note("Splash");
+    snd.hit(0.8, 150);
+    spawn();
+  }
+  const lim = world.hd - 40;
+  if (Math.abs(p.x) > lim || Math.abs(p.z) > lim) spawn();
+}
 // ---------- animation ----------
-let wasR=false;const SkP=Skier.P,mir=o=>{const n=a=>a&&[-a[0],a[1],a[2]],k=a=>a&&[-a[0],a[1],a[2],a[3],-a[4],-a[5]];return{...o,L:n(o.R),R:n(o.L),pl:n(o.pr),pr:n(o.pl),sl:k(o.sr),sr:k(o.sl),lx:-(o.lx||0),tw:-(o.tw||0),head:-(o.head||0),hx:-(o.hx||0)}};
-const GP={safety:{fw:1.0,lx:-.35,L:[.27,.07,.05],R:[-.72,1.16,-.18],sl:[.17,.03,0,-.1,0,.22],sr:[-.17,.03,0,-.1,0,.22]},
- mute:{fw:1.0,tw:-.3,L:[-.05,.10,.42],R:[-.70,1.2,-.2],sl:[.14,.10,.10,-.3,-.42,.2],sr:[-.10,.03,0,-.1,.34,0]},
- japan:{fw:.7,tw:.5,L:[.24,.10,-.30],R:[-.70,1.2,.1],sl:[.16,.05,0,.32,-.3,.4],sr:[-.16,.05,.05,.25,-.3,.3]},
- nose:{fw:1.25,hz:-.1,L:[.15,.36,.62],R:[-.74,1.1,-.1],sl:[.15,.05,.1,-.52,0,0],sr:[-.17,.05,.1,-.42,0,0]},
- tail:{fw:.35,tw:.75,hz:.12,L:[.18,.32,-.60],R:[-.72,1.2,.2],sl:[.17,.05,-.05,.52,0,0],sr:[-.17,.05,-.05,.38,0,0]},
- blunt:{fw:.4,tw:.7,hz:.1,L:[-.02,.30,-.58],R:[-.72,1.2,.2],sl:[.10,.02,0,.42,.3,0],sr:[-.10,.06,0,.45,-.38,0]},
- method:{fw:.25,lx:-.5,tw:.35,hz:.05,L:[.36,.12,-.10],R:[-.66,1.45,.1],sl:[.26,.10,-.18,.40,.15,.5],sr:[-.08,.10,-.18,.40,.15,.5]},
- truck:{fw:1.3,hz:-.12,L:[.16,.38,.60],R:[-.16,.38,.60],sl:[.16,.05,.08,-.5,0,0],sr:[-.16,.05,.08,-.5,0,0]}};
+let wasR = false;
+const SkP = Skier.P,
+  mir = (o) => {
+    const n = (a) => a && [-a[0], a[1], a[2]],
+      k = (a) => a && [-a[0], a[1], a[2], a[3], -a[4], -a[5]];
+    return {
+      ...o,
+      L: n(o.R),
+      R: n(o.L),
+      pl: n(o.pr),
+      pr: n(o.pl),
+      sl: k(o.sr),
+      sr: k(o.sl),
+      lx: -(o.lx || 0),
+      tw: -(o.tw || 0),
+      head: -(o.head || 0),
+      hx: -(o.hx || 0),
+    };
+  };
+const GP = {
+  safety: {
+    fw: 1.0,
+    lx: -0.35,
+    L: [0.27, 0.07, 0.05],
+    R: [-0.72, 1.16, -0.18],
+    sl: [0.17, 0.03, 0, -0.1, 0, 0.22],
+    sr: [-0.17, 0.03, 0, -0.1, 0, 0.22],
+  },
+  mute: {
+    fw: 1.0,
+    tw: -0.3,
+    L: [-0.05, 0.1, 0.42],
+    R: [-0.7, 1.2, -0.2],
+    sl: [0.14, 0.1, 0.1, -0.3, -0.42, 0.2],
+    sr: [-0.1, 0.03, 0, -0.1, 0.34, 0],
+  },
+  japan: {
+    fw: 0.7,
+    tw: 0.5,
+    L: [0.24, 0.1, -0.3],
+    R: [-0.7, 1.2, 0.1],
+    sl: [0.16, 0.05, 0, 0.32, -0.3, 0.4],
+    sr: [-0.16, 0.05, 0.05, 0.25, -0.3, 0.3],
+  },
+  nose: {
+    fw: 1.25,
+    hz: -0.1,
+    L: [0.15, 0.36, 0.62],
+    R: [-0.74, 1.1, -0.1],
+    sl: [0.15, 0.05, 0.1, -0.52, 0, 0],
+    sr: [-0.17, 0.05, 0.1, -0.42, 0, 0],
+  },
+  tail: {
+    fw: 0.35,
+    tw: 0.75,
+    hz: 0.12,
+    L: [0.18, 0.32, -0.6],
+    R: [-0.72, 1.2, 0.2],
+    sl: [0.17, 0.05, -0.05, 0.52, 0, 0],
+    sr: [-0.17, 0.05, -0.05, 0.38, 0, 0],
+  },
+  blunt: {
+    fw: 0.4,
+    tw: 0.7,
+    hz: 0.1,
+    L: [-0.02, 0.3, -0.58],
+    R: [-0.72, 1.2, 0.2],
+    sl: [0.1, 0.02, 0, 0.42, 0.3, 0],
+    sr: [-0.1, 0.06, 0, 0.45, -0.38, 0],
+  },
+  method: {
+    fw: 0.25,
+    lx: -0.5,
+    tw: 0.35,
+    hz: 0.05,
+    L: [0.36, 0.12, -0.1],
+    R: [-0.66, 1.45, 0.1],
+    sl: [0.26, 0.1, -0.18, 0.4, 0.15, 0.5],
+    sr: [-0.08, 0.1, -0.18, 0.4, 0.15, 0.5],
+  },
+  truck: {
+    fw: 1.3,
+    hz: -0.12,
+    L: [0.16, 0.38, 0.6],
+    R: [-0.16, 0.38, 0.6],
+    sl: [0.16, 0.05, 0.08, -0.5, 0, 0],
+    sr: [-0.16, 0.05, 0.08, -0.5, 0, 0],
+  },
+};
 // board frame: nose +z, toe edge -x, heel edge +x, front hand left
-const bs=(y,p,yaw,ro)=>({sl:[0,y,0,p,yaw,ro],sr:[0,y,0,p,yaw,ro]}),GPB={L:{safety:{fw:.75,L:[.15,.10,.06],R:[-.35,1.25,-.62],...bs(.10,-.05,0,.25)},mute:{fw:1.15,L:[-.15,.11,.10],R:[-.2,1.2,-.70],...bs(.08,-.05,0,-.2)},japan:{fw:.6,tw:.3,L:[-.15,.12,.14],R:[-.2,1.3,-.6],...bs(.14,.25,.2,-.5)},nose:{fw:.9,L:[-.02,.44,.56],R:[-.3,1.2,-.66],...bs(.10,-.50,0,0)},tail:{fw:.7,tw:-.5,L:[.02,.40,-.50],R:[-.5,1.2,-.3],...bs(.10,.5,0,0)},blunt:{fw:1.1,L:[-.12,.36,.44],R:[-.3,1.2,-.6],...bs(.10,-.42,0,-.15)},method:{fw:-.15,hz:.10,L:[.16,.18,.10],R:[-.62,1.42,-.42],...bs(.22,.12,.35,.75)}},
- R:{safety:{fw:1.1,R:[-.15,.10,-.05],L:[-.10,1.25,.66],...bs(.08,.05,0,-.2)},mute:{fw:.75,R:[.15,.12,-.12],L:[-.2,1.3,.62],...bs(.12,.05,0,.3)},japan:{fw:.8,R:[.14,.14,.02],L:[-.2,1.2,.62],...bs(.12,.1,0,.2)},nose:{fw:.9,tw:.5,R:[-.02,.42,.50],L:[-.5,1.2,.4],...bs(.10,-.50,0,0)},tail:{fw:.9,R:[-.02,.44,-.56],L:[-.2,1.25,.62],...bs(.10,.50,0,0)},blunt:{fw:1.1,R:[-.13,.32,-.42],L:[-.2,1.25,.6],...bs(.10,.40,0,-.15)},method:{fw:.4,R:[.16,.20,-.12],L:[-.4,1.4,.5],...bs(.20,.05,-.4,.6)}}};GPB.L.truck=GPB.R.truck={fw:1.1,L:[.05,.46,.55],R:[-.08,.46,.55],...bs(.10,-.52,0,0)};
-function animate(dt,t){const sp=P.vel.length(),still=S.state=='menu'&&!DM.on;if(P.st=='crash'&&rag.on){sk.uf.value=cl(sp/20,.05,1);sk.bend(cl(rag.imp*.03,0,.3),cl(rag.imp*.03,0,.3),dt);sk.drive(rag);wasR=true;return}let o={};const ln=P.lean*cl(sp/11,.25,1),w=P.wind||0;
- if(still){const s=V(1,0,0).applyQuaternion(P.rot),h=q=>world.height(P.pos.x+s.x*q,P.pos.z+s.z*q)-P.pos.y-s.y*q,a=h(.15),b=h(-.15),r=Math.atan2(a-b,.30);o={c:.12,fw:.12,L:[.36,.92,.22],R:[-.36,.92,.22],pl:[.12,-1,-.05],pr:[-.12,-1,-.05],head:Math.sin(t*.5)*.25,hx:Math.sin(t*.8)*.012,sl:[.15,a+.045,0,0,0,r],sr:[-.15,b+.045,0,0,0,r]}}
- else if(P.st=='ground'){const c=P.crouch,k=P.press,T=P.tilt||0,aT=Math.abs(T),vy=sp>1.5?Math.atan2(P.vel.x,P.vel.z):P.yaw,o2=wrap(vy-P.yaw),df=Math.abs(o2)>Math.PI/2?wrap(o2+Math.PI):o2,sw=Math.abs(o2)>Math.PI/2,lo=P.arm==1?P.low||0:0;
-  // tall and loose: feet close, hips stacked, the whole body tips in and the chest stays quiet
-  o={c,fw:.13+Math.max(0,c)*.62+aT*.16,lx:T*.62,hx:-T*.07,hz:.02,tw:cl(df,-1,1)*.75-w*1.15,head:cl(df,-1,1)*.5-T*.35-w*.35+(sw?1.5*(P.lean>0?-1:1):0)};if(sw){o.tw+=.45*(P.lean>0?-1:1)}
-  const sy=Math.sin(t*1.7)*.02,st=.092+aT*.055+Math.max(0,c)*.03,ty=cl(Math.tan(cl(T,-.95,.95))*st,-.20,.20),wa=w*.34;
-  o.L=[.47+aT*.06,.86-c*.22+T*.20+sy,.17+wa-lo*.42];o.R=[-.47-aT*.06,.86-c*.22-T*.20-sy,.17-wa-lo*.42];o.L[1]-=lo*.10;o.R[1]-=lo*.10;o.pl=[.30,-.62,-.72];o.pr=[-.30,-.62,-.72];
-  o.sl=[st,-ty,T*.10,0,0,0];o.sr=[-st,ty,-T*.10,0,0,0];
-  const bp=world.height(P.pos.x,P.pos.z),dy=bp-(P.by??bp);P.by=bp;P.bs=lerp(P.bs||0,cl(dy/Math.max(dt,.008)/Math.max(sp,4)+.25,-.5,.7),damp(16,dt));P.bv2=(P.bv2||0)+((P.bs*.32-(P.bo||0))*150-(P.bv2||0)*13)*dt;P.bo=cl((P.bo||0)+P.bv2*dt,-.14,.24);o.c+=P.bo+Math.sin(t*2.1)*.012+Math.sin(t*19)*.05*(P.wob||0);o.lx+=Math.sin(t*13)*.35*(P.wob||0);if(P.wob>.1){const a=t*15,k=Math.min(1,P.wob*2.4);o.L=[.62,1.10+Math.sin(a)*.30*k,.10+Math.cos(a)*.32*k];o.R=[-.62,1.10+Math.sin(a+2.4)*.30*k,.10+Math.cos(a+2.4)*.32*k];o.tw+=Math.sin(a*.7)*.25*k}
-  if(Math.abs(k)>.15){o.sl=[st,.07*Math.abs(k),0,.27*k,.05*k,0];o.sr=[-st,.07*Math.abs(k),0,.27*k,-.05*k,0];o.hz=k*.28;o.fw=.24+k*.26;o.c=.30;o.L=[.66,1.16,.02];o.R=[-.66,1.10,.02]}
-  {const b=P.bf||0;o.fw+=b*.42;o.hz=(o.hz||0)+b*.13;if(Math.abs(b)>.3){const m=(Math.abs(b)-.3)*1.3;o.L=[.60,1.02+m*.35,(b<0?.42:-.30)*m+.1];o.R=[-.60,1.02+m*.35,(b<0?.42:-.30)*m+.1]}}if(P.stop>.2){const s=P.lean>0?-1:1,b=P.stop;o.sl=[st,0,.05,0,0,-s*.42*b];o.sr=[-st,0,-.05,0,0,-s*.42*b];o.c=.34;o.tw=-s*.1;o.lx=s*.25;o.L=[.60,1.0,.22];o.R=[-.60,1.0,.22]}
-  if((P.skate||0)>.15){const q=Math.sin(t*6.4),k=Math.min(1,P.skate*2);o.sl[4]=.30*k;o.sr[4]=-.30*k;o.sl[0]+=Math.max(0,q)*.16*k;o.sr[0]-=Math.max(0,-q)*.16*k;o.sl[1]+=Math.max(0,-q)*.09*k;o.sr[1]+=Math.max(0,q)*.09*k;o.L[2]+=q*.24*k;o.R[2]-=q*.24*k}}
- else if(P.st=='air'){const y=P.wy||0,x=P.wx||0,tk=P.tk,z=Math.min(1,Math.abs(y)/6),fr=Math.min(1,G.air*3.2),q=Math.sin(t*5.3)*.06,p2=Math.cos(t*4.1)*.07,ys=P.sh*.95+cl(-y*.045,-.28,.28);
-  // long body, feet together, arms thrown wide and high, lazily chasing the spin
-  o={c:P.crouch,fw:.10+cl(x*.07,-.35,.5)+inp.ry*.30+.5*(tk[0]+tk[1])/2,tw:cl(-w*.55+y*.10,-1,1)-P.sh*.6,head:cl(y*.13,-.85,.85)-P.sh*.3,lx:cl(y*.05,-.3,.3)};
-  o.L=[.60+.04*fr,1.02+.38*fr+q-(y<0?.34:0)*z,.06+p2+(y>0?-.32:.26)*z];o.R=[-.60-.04*fr,1.02+.38*fr-q-(y>0?.34:0)*z,.06-p2+(y>0?.26:-.32)*z];
-  const pt=inp.ly*.30-.05;o.sl=[.095,.30*tk[0]*(1-tk[1]),.05*z,pt+.05*z,ys+.05,0];o.sr=[-.095,.30*tk[1]*(1-tk[0]),-.05*z,pt-.05*z,ys-.05,0];o.pl=[.55,-.10,-.8];o.pr=[-.55,-.10,-.8];if(ttl.t<.32&&!G.grab){o.c=.10;o.L[1]-=.22;o.R[1]-=.22}
-  if(G.grab&&sk.bd)o={...o,...GPB[G.grab.s>0?'L':'R'][G.grab.g],abs:1,c:1.05};else if(G.grab){let g=GP[G.grab.g];g={pl:[.3,-.2,-1],pr:[-.3,-.2,-1],...g};if(G.grab.s<0)g=mir(g);o={...o,...g,c:1.12}}}
- else if(P.st=='up'){const u=P.ut,F=sk.bd?[[0,{c:1.05,hy:-.16,hz:-.40,fw:.10,L:[.34,.12,-.55],R:[-.34,.12,-.55]}],[.9,{c:1.05,hy:-.10,hz:-.36,fw:.45,L:[.30,.35,.25],R:[-.34,.10,-.50]}],[1.35,{c:.95,hz:-.05,fw:.95,L:[.36,.6,.4],R:[-.36,.6,.4]}],[1.8,{c:.25,fw:.3,L:[.45,1.0,.2],R:[-.45,1.0,.2]}]]:[[0,{c:1.18,hy:.02,hz:-.10,fw:1.38,hpitch:-.9,L:[.27,.06,.62],R:[-.27,.06,.62],sl:[.15,.10,-.46,1.05,0,0],sr:[-.15,.10,-.46,1.05,0,0]}],[.75,{c:1.10,hz:-.06,fw:1.15,hpitch:-.8,L:[.27,.06,.58],R:[-.27,.06,.58],sl:[.15,.10,-.44,1.0,0,0],sr:[-.15,.10,-.44,1.0,0,0]}],[1.15,{c:.95,hz:-.04,fw:.72,hpitch:-.3,L:[.20,.52,.34],R:[-.30,.12,.46],sl:[.16,.0,.16,0,0,0],sr:[-.15,.10,-.44,1.0,0,0]}],[1.6,{c:.52,fw:.72,L:[.17,.52,.30],R:[-.18,.50,.30],sl:[.16,0,.05,0,0,0],sr:[-.16,0,-.08,0,0,0]}],[1.95,{c:.14,fw:.16,head:.25,tw:-.15,L:[.24,.74,.14],R:[.10,1.10,.26],sl:[.16,0,0,0,0,0],sr:[-.16,0,0,0,0,0]}],[2.2,{c:.12,fw:.14,head:-.1,tw:.1,L:[.30,.82,.12],R:[.04,.98,.30]}],[2.5,{c:.26,fw:.36,L:[.44,.95,.32],R:[-.44,.95,.32]}]];let i=0;while(i<F.length-1&&u>=F[i+1][0])i++;o=F[i][1]}
- else if(P.st=='lift'){const q=Math.sin(t*1.3)*.05;o=P.lift.tb?{c:.16,fw:.1,L:[.34,.95,.16],R:[-.34,.95,.16]}:{c:.92,hz:-.12,hy:.06,fw:.02,head:Math.sin(t*.4)*.5,L:[.34,.72,.30],R:[-.34,.72,.30],sl:[.16,.02,.22,.10+q,0,0],sr:[-.16,.02,.22,.10-q,0,0],pl:[.1,-.6,.6],pr:[-.1,-.6,.6]}}
- else if(P.st=='rail'){const b=Math.sin(t*4.4)*.09+(P.bal||0)*Math.sin(t*9)*.18-(P.rs||0)*.05,k=((P.rk%4)+4)%4,d=k==1?-1:k==3?1:0;o={c:.24+Math.max(0,P.arm==1?P.low||0:0)*.7+Math.abs(P.rs||0)*.02,fw:.16,lx:b*1.0+(P.bx||0)*.75,hx:-b*.10-(P.bx||0)*.10,L:[.70,1.22+b*.9,.02],R:[-.70,1.22-b*.9,.02],sl:[.115,0,.03,0,0,0],sr:[-.115,0,-.03,0,0,0],tw:d*.62-w*.8+(P.rs||0)*.10,head:d*.75,pl:[.6,-.2,-.6],pr:[-.6,-.2,-.6]}}
- {const k=P.st=='ground'?P.press:0,ld=P.st=='ground'?(P.land||0)*.30+Math.abs(P.tilt||0)*.13+cl((P.bs||0)-.2)*.12:P.st=='rail'?-.03:.0,pp=P.arm==1&&P.st=='ground'?(P.low||0)*.07:0;sk.bend(ld+Math.max(0,k)*.42+pp-Math.max(0,-k)*.03,ld+Math.max(0,-k)*.46+(P.st=='ground'&&P.arm==1?(P.low||0)*.05:0),dt)}
- sk.uf.value=cl(sp/24,.06,1.2);if(P.st=='ground'&&P.lk>.05){sk.kick(-P.lk*5.2,P.lk*1.1);P.lk=0}sk.set(SkP({hpitch:0,...o}),damp(P.st=='up'?7:14,dt),dt);const q=P.rot,ps=RP,pv=.92;sk.root.quaternion.copy(q);if(P.st=='ground')sk.root.quaternion.multiply(new T.Quaternion().setFromAxisAngle(V(0,0,1),(P.tilt||0)*(P.stop>.2?.4:1)));if(P.st=='air'){const k=1-Math.exp(-G.air*5);sk.root.position.copy(ps).add(V(0,pv*k,0)).sub(V(0,pv*k,0).applyQuaternion(q));if(ttl.t<.25)sk.root.position.lerp(ps,1-ttl.t/.25)}else sk.root.position.copy(ps);if(P.st=='up'){const S3=(a,b)=>{const x=cl((P.ut-a)/(b-a));return x*x*(3-2*x)};sk.blend(S3(0,.65),sk.bd?S3(0,.65):S3(1.35,1.95))}else if(sk.sn)sk.sn=null}
-let ta=0;function effects(dt){const sp=P.vel.length();if(P.st=='ground'&&P.pos.y<world.height(P.pos.x,P.pos.z)+.06){const f=fwd(),s=V(1,0,0).applyQuaternion(P.rot),pi=world.piste(P.pos.x,P.pos.z);ta+=sp*dt;if(ta>.28){ta=0;const w=(sk.bd?.09:.055)+Math.min(.10,P.slip*.012)+(1-pi)*.07,al=.65+.35*(1-pi)+P.slip*.03;for(const[t,o]of sk.bd?[[trL,0]]:[[trL,.10],[trR,-.10]]){const x=P.pos.x+s.x*o,z=P.pos.z+s.z*o;t.add(x,Math.max(world.height(x,z),P.pos.y-.05)+.022,z,s.x,s.y,s.z,w,al)}}
-  const k=(P.slip*.30+(P.stop||0)*sp*.5+Math.abs(P.press)*sp*.10+(1-pi)*sp*.15)*Math.min(1,sp/7);let n=k*dt*44;n=Math.floor(n)+(Math.random()<n%1?1:0);const dir=(P.tilt||0)>.08?1:(P.tilt||0)<-.08?-1:0;for(let i=0;i<Math.min(n,14);i++){const b=Math.random()-.55,d=dir||(Math.random()<.5?1:-1),sd=.2*(Math.random()<.5?1:-1),pw=Math.random();spray.emit(P.pos.x+f.x*b*1.3+s.x*sd,P.pos.y+.03,P.pos.z+f.z*b*1.3+s.z*sd,P.vel.x*(.35+pw*.4)+s.x*d*sp*.24*pw,P.vel.y*.4+.5+pw*Math.min(sp*.17,3.2),P.vel.z*(.35+pw*.4)+s.z*d*sp*.24*pw,.35+Math.random()*.75,Math.random()<.5?.02+Math.random()*.03:.16+Math.random()*.26)}}else if(ta<9){for(const t of[trL,trR])t.add(P.pos.x,P.pos.y,P.pos.z,0,0,0,.05,0);ta=10}
- if(P.st=='rail'&&!/box|log/.test(P.rail.r.type)&&Math.random()<dt*50){const p=P.pos;spray.emit(p.x,p.y+.02,p.z,P.vel.x*.45+Math.random()*4-2,1+Math.random()*2.6,P.vel.z*.45+Math.random()*4-2,.2+Math.random()*.35,.006)}
- {const N=world.N,i=cl((P.pos.x/world.S+.5)*N|0,0,N-1),j=cl((P.pos.z/world.S+.5)*N|0,0,N-1),u=spray.m.material.uniforms.uLit;u.value=lerp(u.value,world.M[(j*N+i)*4+3]/255,damp(6,dt))}const w=SN.wind;if(Math.random()<dt*w*24){const a=Math.random()*6.28,r=4+Math.random()*24,x=P.pos.x+P.vel.x+Math.cos(a)*r,z=P.pos.z+P.vel.z+Math.sin(a)*r;spray.emit(x,world.base(x,z)+.15,z,3+w*4,.35,1.2,.9+Math.random(),.3+Math.random()*.35)}spray.update(dt,w)}
-function lights(){if(!SN.night)return;if(S.state=='menu')cs.yaw=0;const f=S.state=='drone'?V(0,0,-1).applyQuaternion(cam.quaternion):V(Math.sin(cs.yaw),0,Math.cos(cs.yaw)),c=S.state=='drone'?cam.position:RP;lamp.position.copy(c).add(V(0,1.5,0)).addScaledVector(f,.3);lamp.target.position.copy(c).addScaledVector(f,12).add(V(0,-1.2,0));lamp.target.updateMatrixWorld();const L=(world.lampP||[]).map(p=>[p.distanceToSquared(c.clone().addScaledVector(f,10)),p]).sort((a,b)=>a[0]-b[0]);pls.forEach((p,i)=>{const q=L[i];p.intensity=q&&q[0]<16000?150*cl(SN.night*1.5):0;if(q)p.position.copy(q[1])})}
+const bs = (y, p, yaw, ro) => ({ sl: [0, y, 0, p, yaw, ro], sr: [0, y, 0, p, yaw, ro] }),
+  GPB = {
+    L: {
+      safety: { fw: 0.75, L: [0.15, 0.1, 0.06], R: [-0.35, 1.25, -0.62], ...bs(0.1, -0.05, 0, 0.25) },
+      mute: { fw: 1.15, L: [-0.15, 0.11, 0.1], R: [-0.2, 1.2, -0.7], ...bs(0.08, -0.05, 0, -0.2) },
+      japan: { fw: 0.6, tw: 0.3, L: [-0.15, 0.12, 0.14], R: [-0.2, 1.3, -0.6], ...bs(0.14, 0.25, 0.2, -0.5) },
+      nose: { fw: 0.9, L: [-0.02, 0.44, 0.56], R: [-0.3, 1.2, -0.66], ...bs(0.1, -0.5, 0, 0) },
+      tail: { fw: 0.7, tw: -0.5, L: [0.02, 0.4, -0.5], R: [-0.5, 1.2, -0.3], ...bs(0.1, 0.5, 0, 0) },
+      blunt: { fw: 1.1, L: [-0.12, 0.36, 0.44], R: [-0.3, 1.2, -0.6], ...bs(0.1, -0.42, 0, -0.15) },
+      method: { fw: -0.15, hz: 0.1, L: [0.16, 0.18, 0.1], R: [-0.62, 1.42, -0.42], ...bs(0.22, 0.12, 0.35, 0.75) },
+    },
+    R: {
+      safety: { fw: 1.1, R: [-0.15, 0.1, -0.05], L: [-0.1, 1.25, 0.66], ...bs(0.08, 0.05, 0, -0.2) },
+      mute: { fw: 0.75, R: [0.15, 0.12, -0.12], L: [-0.2, 1.3, 0.62], ...bs(0.12, 0.05, 0, 0.3) },
+      japan: { fw: 0.8, R: [0.14, 0.14, 0.02], L: [-0.2, 1.2, 0.62], ...bs(0.12, 0.1, 0, 0.2) },
+      nose: { fw: 0.9, tw: 0.5, R: [-0.02, 0.42, 0.5], L: [-0.5, 1.2, 0.4], ...bs(0.1, -0.5, 0, 0) },
+      tail: { fw: 0.9, R: [-0.02, 0.44, -0.56], L: [-0.2, 1.25, 0.62], ...bs(0.1, 0.5, 0, 0) },
+      blunt: { fw: 1.1, R: [-0.13, 0.32, -0.42], L: [-0.2, 1.25, 0.6], ...bs(0.1, 0.4, 0, -0.15) },
+      method: { fw: 0.4, R: [0.16, 0.2, -0.12], L: [-0.4, 1.4, 0.5], ...bs(0.2, 0.05, -0.4, 0.6) },
+    },
+  };
+GPB.L.truck = GPB.R.truck = { fw: 1.1, L: [0.05, 0.46, 0.55], R: [-0.08, 0.46, 0.55], ...bs(0.1, -0.52, 0, 0) };
+function animate(dt, t) {
+  const sp = P.vel.length(),
+    still = S.state == "menu" && !DM.on;
+  if (P.st == "crash" && rag.on) {
+    sk.uf.value = cl(sp / 20, 0.05, 1);
+    sk.bend(cl(rag.imp * 0.03, 0, 0.3), cl(rag.imp * 0.03, 0, 0.3), dt);
+    sk.drive(rag);
+    wasR = true;
+    return;
+  }
+  let o = {};
+  const ln = P.lean * cl(sp / 11, 0.25, 1),
+    w = P.wind || 0;
+  if (still) {
+    const s = V(1, 0, 0).applyQuaternion(P.rot),
+      h = (q) => world.height(P.pos.x + s.x * q, P.pos.z + s.z * q) - P.pos.y - s.y * q,
+      a = h(0.15),
+      b = h(-0.15),
+      r = Math.atan2(a - b, 0.3);
+    o = {
+      c: 0.12,
+      fw: 0.12,
+      L: [0.36, 0.92, 0.22],
+      R: [-0.36, 0.92, 0.22],
+      pl: [0.12, -1, -0.05],
+      pr: [-0.12, -1, -0.05],
+      head: Math.sin(t * 0.5) * 0.25,
+      hx: Math.sin(t * 0.8) * 0.012,
+      sl: [0.15, a + 0.045, 0, 0, 0, r],
+      sr: [-0.15, b + 0.045, 0, 0, 0, r],
+    };
+  } else if (P.st == "ground") {
+    const c = P.crouch,
+      k = P.press,
+      T = P.tilt || 0,
+      aT = Math.abs(T),
+      vy = sp > 1.5 ? Math.atan2(P.vel.x, P.vel.z) : P.yaw,
+      o2 = wrap(vy - P.yaw),
+      df = Math.abs(o2) > Math.PI / 2 ? wrap(o2 + Math.PI) : o2,
+      sw = Math.abs(o2) > Math.PI / 2,
+      lo = P.arm == 1 ? P.low || 0 : 0;
+    // tall and loose: feet close, hips stacked, the whole body tips in and the chest stays quiet
+    o = {
+      c,
+      fw: 0.13 + Math.max(0, c) * 0.62 + aT * 0.16,
+      lx: T * 0.62,
+      hx: -T * 0.07,
+      hz: 0.02,
+      tw: cl(df, -1, 1) * 0.75 - w * 1.15,
+      head: cl(df, -1, 1) * 0.5 - T * 0.35 - w * 0.35 + (sw ? 1.5 * (P.lean > 0 ? -1 : 1) : 0),
+    };
+    if (sw) {
+      o.tw += 0.45 * (P.lean > 0 ? -1 : 1);
+    }
+    const sy = Math.sin(t * 1.7) * 0.02,
+      st = 0.092 + aT * 0.055 + Math.max(0, c) * 0.03,
+      ty = cl(Math.tan(cl(T, -0.95, 0.95)) * st, -0.2, 0.2),
+      wa = w * 0.34;
+    o.L = [0.47 + aT * 0.06, 0.86 - c * 0.22 + T * 0.2 + sy, 0.17 + wa - lo * 0.42];
+    o.R = [-0.47 - aT * 0.06, 0.86 - c * 0.22 - T * 0.2 - sy, 0.17 - wa - lo * 0.42];
+    o.L[1] -= lo * 0.1;
+    o.R[1] -= lo * 0.1;
+    o.pl = [0.3, -0.62, -0.72];
+    o.pr = [-0.3, -0.62, -0.72];
+    o.sl = [st, -ty, T * 0.1, 0, 0, 0];
+    o.sr = [-st, ty, -T * 0.1, 0, 0, 0];
+    const bp = world.height(P.pos.x, P.pos.z),
+      dy = bp - (P.by ?? bp);
+    P.by = bp;
+    P.bs = lerp(P.bs || 0, cl(dy / Math.max(dt, 0.008) / Math.max(sp, 4) + 0.25, -0.5, 0.7), damp(16, dt));
+    P.bv2 = (P.bv2 || 0) + ((P.bs * 0.32 - (P.bo || 0)) * 150 - (P.bv2 || 0) * 13) * dt;
+    P.bo = cl((P.bo || 0) + P.bv2 * dt, -0.14, 0.24);
+    o.c += P.bo + Math.sin(t * 2.1) * 0.012 + Math.sin(t * 19) * 0.05 * (P.wob || 0);
+    o.lx += Math.sin(t * 13) * 0.35 * (P.wob || 0);
+    if (P.wob > 0.1) {
+      const a = t * 15,
+        k = Math.min(1, P.wob * 2.4);
+      o.L = [0.62, 1.1 + Math.sin(a) * 0.3 * k, 0.1 + Math.cos(a) * 0.32 * k];
+      o.R = [-0.62, 1.1 + Math.sin(a + 2.4) * 0.3 * k, 0.1 + Math.cos(a + 2.4) * 0.32 * k];
+      o.tw += Math.sin(a * 0.7) * 0.25 * k;
+    }
+    if (Math.abs(k) > 0.15) {
+      o.sl = [st, 0.07 * Math.abs(k), 0, 0.27 * k, 0.05 * k, 0];
+      o.sr = [-st, 0.07 * Math.abs(k), 0, 0.27 * k, -0.05 * k, 0];
+      o.hz = k * 0.28;
+      o.fw = 0.24 + k * 0.26;
+      o.c = 0.3;
+      o.L = [0.66, 1.16, 0.02];
+      o.R = [-0.66, 1.1, 0.02];
+    }
+    {
+      const b = P.bf || 0;
+      o.fw += b * 0.42;
+      o.hz = (o.hz || 0) + b * 0.13;
+      if (Math.abs(b) > 0.3) {
+        const m = (Math.abs(b) - 0.3) * 1.3;
+        o.L = [0.6, 1.02 + m * 0.35, (b < 0 ? 0.42 : -0.3) * m + 0.1];
+        o.R = [-0.6, 1.02 + m * 0.35, (b < 0 ? 0.42 : -0.3) * m + 0.1];
+      }
+    }
+    if (P.stop > 0.2) {
+      const s = P.lean > 0 ? -1 : 1,
+        b = P.stop;
+      o.sl = [st, 0, 0.05, 0, 0, -s * 0.42 * b];
+      o.sr = [-st, 0, -0.05, 0, 0, -s * 0.42 * b];
+      o.c = 0.34;
+      o.tw = -s * 0.1;
+      o.lx = s * 0.25;
+      o.L = [0.6, 1.0, 0.22];
+      o.R = [-0.6, 1.0, 0.22];
+    }
+    if ((P.skate || 0) > 0.15) {
+      const q = Math.sin(t * 6.4),
+        k = Math.min(1, P.skate * 2);
+      o.sl[4] = 0.3 * k;
+      o.sr[4] = -0.3 * k;
+      o.sl[0] += Math.max(0, q) * 0.16 * k;
+      o.sr[0] -= Math.max(0, -q) * 0.16 * k;
+      o.sl[1] += Math.max(0, -q) * 0.09 * k;
+      o.sr[1] += Math.max(0, q) * 0.09 * k;
+      o.L[2] += q * 0.24 * k;
+      o.R[2] -= q * 0.24 * k;
+    }
+  } else if (P.st == "air") {
+    const y = P.wy || 0,
+      x = P.wx || 0,
+      tk = P.tk,
+      z = Math.min(1, Math.abs(y) / 6),
+      fr = Math.min(1, G.air * 3.2),
+      q = Math.sin(t * 5.3) * 0.06,
+      p2 = Math.cos(t * 4.1) * 0.07,
+      ys = P.sh * 0.95 + cl(-y * 0.045, -0.28, 0.28);
+    // long body, feet together, arms thrown wide and high, lazily chasing the spin
+    o = {
+      c: P.crouch,
+      fw: 0.1 + cl(x * 0.07, -0.35, 0.5) + inp.ry * 0.3 + (0.5 * (tk[0] + tk[1])) / 2,
+      tw: cl(-w * 0.55 + y * 0.1, -1, 1) - P.sh * 0.6,
+      head: cl(y * 0.13, -0.85, 0.85) - P.sh * 0.3,
+      lx: cl(y * 0.05, -0.3, 0.3),
+    };
+    o.L = [0.6 + 0.04 * fr, 1.02 + 0.38 * fr + q - (y < 0 ? 0.34 : 0) * z, 0.06 + p2 + (y > 0 ? -0.32 : 0.26) * z];
+    o.R = [-0.6 - 0.04 * fr, 1.02 + 0.38 * fr - q - (y > 0 ? 0.34 : 0) * z, 0.06 - p2 + (y > 0 ? 0.26 : -0.32) * z];
+    const pt = inp.ly * 0.3 - 0.05;
+    o.sl = [0.095, 0.3 * tk[0] * (1 - tk[1]), 0.05 * z, pt + 0.05 * z, ys + 0.05, 0];
+    o.sr = [-0.095, 0.3 * tk[1] * (1 - tk[0]), -0.05 * z, pt - 0.05 * z, ys - 0.05, 0];
+    o.pl = [0.55, -0.1, -0.8];
+    o.pr = [-0.55, -0.1, -0.8];
+    if (ttl.t < 0.32 && !G.grab) {
+      o.c = 0.1;
+      o.L[1] -= 0.22;
+      o.R[1] -= 0.22;
+    }
+    if (G.grab && sk.bd) o = { ...o, ...GPB[G.grab.s > 0 ? "L" : "R"][G.grab.g], abs: 1, c: 1.05 };
+    else if (G.grab) {
+      let g = GP[G.grab.g];
+      g = { pl: [0.3, -0.2, -1], pr: [-0.3, -0.2, -1], ...g };
+      if (G.grab.s < 0) g = mir(g);
+      o = { ...o, ...g, c: 1.12 };
+    }
+  } else if (P.st == "up") {
+    const u = P.ut,
+      F = sk.bd
+        ? [
+            [0, { c: 1.05, hy: -0.16, hz: -0.4, fw: 0.1, L: [0.34, 0.12, -0.55], R: [-0.34, 0.12, -0.55] }],
+            [0.9, { c: 1.05, hy: -0.1, hz: -0.36, fw: 0.45, L: [0.3, 0.35, 0.25], R: [-0.34, 0.1, -0.5] }],
+            [1.35, { c: 0.95, hz: -0.05, fw: 0.95, L: [0.36, 0.6, 0.4], R: [-0.36, 0.6, 0.4] }],
+            [1.8, { c: 0.25, fw: 0.3, L: [0.45, 1.0, 0.2], R: [-0.45, 1.0, 0.2] }],
+          ]
+        : [
+            [
+              0,
+              {
+                c: 1.18,
+                hy: 0.02,
+                hz: -0.1,
+                fw: 1.38,
+                hpitch: -0.9,
+                L: [0.27, 0.06, 0.62],
+                R: [-0.27, 0.06, 0.62],
+                sl: [0.15, 0.1, -0.46, 1.05, 0, 0],
+                sr: [-0.15, 0.1, -0.46, 1.05, 0, 0],
+              },
+            ],
+            [
+              0.75,
+              {
+                c: 1.1,
+                hz: -0.06,
+                fw: 1.15,
+                hpitch: -0.8,
+                L: [0.27, 0.06, 0.58],
+                R: [-0.27, 0.06, 0.58],
+                sl: [0.15, 0.1, -0.44, 1.0, 0, 0],
+                sr: [-0.15, 0.1, -0.44, 1.0, 0, 0],
+              },
+            ],
+            [
+              1.15,
+              {
+                c: 0.95,
+                hz: -0.04,
+                fw: 0.72,
+                hpitch: -0.3,
+                L: [0.2, 0.52, 0.34],
+                R: [-0.3, 0.12, 0.46],
+                sl: [0.16, 0.0, 0.16, 0, 0, 0],
+                sr: [-0.15, 0.1, -0.44, 1.0, 0, 0],
+              },
+            ],
+            [
+              1.6,
+              {
+                c: 0.52,
+                fw: 0.72,
+                L: [0.17, 0.52, 0.3],
+                R: [-0.18, 0.5, 0.3],
+                sl: [0.16, 0, 0.05, 0, 0, 0],
+                sr: [-0.16, 0, -0.08, 0, 0, 0],
+              },
+            ],
+            [
+              1.95,
+              {
+                c: 0.14,
+                fw: 0.16,
+                head: 0.25,
+                tw: -0.15,
+                L: [0.24, 0.74, 0.14],
+                R: [0.1, 1.1, 0.26],
+                sl: [0.16, 0, 0, 0, 0, 0],
+                sr: [-0.16, 0, 0, 0, 0, 0],
+              },
+            ],
+            [2.2, { c: 0.12, fw: 0.14, head: -0.1, tw: 0.1, L: [0.3, 0.82, 0.12], R: [0.04, 0.98, 0.3] }],
+            [2.5, { c: 0.26, fw: 0.36, L: [0.44, 0.95, 0.32], R: [-0.44, 0.95, 0.32] }],
+          ];
+    let i = 0;
+    while (i < F.length - 1 && u >= F[i + 1][0]) i++;
+    o = F[i][1];
+  } else if (P.st == "lift") {
+    const q = Math.sin(t * 1.3) * 0.05;
+    o = P.lift.tb
+      ? { c: 0.16, fw: 0.1, L: [0.34, 0.95, 0.16], R: [-0.34, 0.95, 0.16] }
+      : {
+          c: 0.92,
+          hz: -0.12,
+          hy: 0.06,
+          fw: 0.02,
+          head: Math.sin(t * 0.4) * 0.5,
+          L: [0.34, 0.72, 0.3],
+          R: [-0.34, 0.72, 0.3],
+          sl: [0.16, 0.02, 0.22, 0.1 + q, 0, 0],
+          sr: [-0.16, 0.02, 0.22, 0.1 - q, 0, 0],
+          pl: [0.1, -0.6, 0.6],
+          pr: [-0.1, -0.6, 0.6],
+        };
+  } else if (P.st == "rail") {
+    const b = Math.sin(t * 4.4) * 0.09 + (P.bal || 0) * Math.sin(t * 9) * 0.18 - (P.rs || 0) * 0.05,
+      k = ((P.rk % 4) + 4) % 4,
+      d = k == 1 ? -1 : k == 3 ? 1 : 0;
+    o = {
+      c: 0.24 + Math.max(0, P.arm == 1 ? P.low || 0 : 0) * 0.7 + Math.abs(P.rs || 0) * 0.02,
+      fw: 0.16,
+      lx: b * 1.0 + (P.bx || 0) * 0.75,
+      hx: -b * 0.1 - (P.bx || 0) * 0.1,
+      L: [0.7, 1.22 + b * 0.9, 0.02],
+      R: [-0.7, 1.22 - b * 0.9, 0.02],
+      sl: [0.115, 0, 0.03, 0, 0, 0],
+      sr: [-0.115, 0, -0.03, 0, 0, 0],
+      tw: d * 0.62 - w * 0.8 + (P.rs || 0) * 0.1,
+      head: d * 0.75,
+      pl: [0.6, -0.2, -0.6],
+      pr: [-0.6, -0.2, -0.6],
+    };
+  }
+  {
+    const k = P.st == "ground" ? P.press : 0,
+      ld =
+        P.st == "ground"
+          ? (P.land || 0) * 0.3 + Math.abs(P.tilt || 0) * 0.13 + cl((P.bs || 0) - 0.2) * 0.12
+          : P.st == "rail"
+            ? -0.03
+            : 0.0,
+      pp = P.arm == 1 && P.st == "ground" ? (P.low || 0) * 0.07 : 0;
+    sk.bend(
+      ld + Math.max(0, k) * 0.42 + pp - Math.max(0, -k) * 0.03,
+      ld + Math.max(0, -k) * 0.46 + (P.st == "ground" && P.arm == 1 ? (P.low || 0) * 0.05 : 0),
+      dt,
+    );
+  }
+  sk.uf.value = cl(sp / 24, 0.06, 1.2);
+  if (P.st == "ground" && P.lk > 0.05) {
+    sk.kick(-P.lk * 5.2, P.lk * 1.1);
+    P.lk = 0;
+  }
+  sk.set(SkP({ hpitch: 0, ...o }), damp(P.st == "up" ? 7 : 14, dt), dt);
+  const q = P.rot,
+    ps = RP,
+    pv = 0.92;
+  sk.root.quaternion.copy(q);
+  if (P.st == "ground")
+    sk.root.quaternion.multiply(new T.Quaternion().setFromAxisAngle(V(0, 0, 1), (P.tilt || 0) * (P.stop > 0.2 ? 0.4 : 1)));
+  if (P.st == "air") {
+    const k = 1 - Math.exp(-G.air * 5);
+    sk.root.position
+      .copy(ps)
+      .add(V(0, pv * k, 0))
+      .sub(V(0, pv * k, 0).applyQuaternion(q));
+    if (ttl.t < 0.25) sk.root.position.lerp(ps, 1 - ttl.t / 0.25);
+  } else sk.root.position.copy(ps);
+  if (P.st == "up") {
+    const S3 = (a, b) => {
+      const x = cl((P.ut - a) / (b - a));
+      return x * x * (3 - 2 * x);
+    };
+    sk.blend(S3(0, 0.65), sk.bd ? S3(0, 0.65) : S3(1.35, 1.95));
+  } else if (sk.sn) sk.sn = null;
+}
+let ta = 0;
+function effects(dt) {
+  const sp = P.vel.length();
+  if (P.st == "ground" && P.pos.y < world.height(P.pos.x, P.pos.z) + 0.06) {
+    const f = fwd(),
+      s = V(1, 0, 0).applyQuaternion(P.rot),
+      pi = world.piste(P.pos.x, P.pos.z);
+    ta += sp * dt;
+    if (ta > 0.28) {
+      ta = 0;
+      const w = (sk.bd ? 0.09 : 0.055) + Math.min(0.1, P.slip * 0.012) + (1 - pi) * 0.07,
+        al = 0.65 + 0.35 * (1 - pi) + P.slip * 0.03;
+      for (const [t, o] of sk.bd
+        ? [[trL, 0]]
+        : [
+            [trL, 0.1],
+            [trR, -0.1],
+          ]) {
+        const x = P.pos.x + s.x * o,
+          z = P.pos.z + s.z * o;
+        t.add(x, Math.max(world.height(x, z), P.pos.y - 0.05) + 0.022, z, s.x, s.y, s.z, w, al);
+      }
+    }
+    const k =
+      (P.slip * 0.3 + (P.stop || 0) * sp * 0.5 + Math.abs(P.press) * sp * 0.1 + (1 - pi) * sp * 0.15) * Math.min(1, sp / 7);
+    let n = k * dt * 44;
+    n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
+    const dir = (P.tilt || 0) > 0.08 ? 1 : (P.tilt || 0) < -0.08 ? -1 : 0;
+    for (let i = 0; i < Math.min(n, 14); i++) {
+      const b = Math.random() - 0.55,
+        d = dir || (Math.random() < 0.5 ? 1 : -1),
+        sd = 0.2 * (Math.random() < 0.5 ? 1 : -1),
+        pw = Math.random();
+      spray.emit(
+        P.pos.x + f.x * b * 1.3 + s.x * sd,
+        P.pos.y + 0.03,
+        P.pos.z + f.z * b * 1.3 + s.z * sd,
+        P.vel.x * (0.35 + pw * 0.4) + s.x * d * sp * 0.24 * pw,
+        P.vel.y * 0.4 + 0.5 + pw * Math.min(sp * 0.17, 3.2),
+        P.vel.z * (0.35 + pw * 0.4) + s.z * d * sp * 0.24 * pw,
+        0.35 + Math.random() * 0.75,
+        Math.random() < 0.5 ? 0.02 + Math.random() * 0.03 : 0.16 + Math.random() * 0.26,
+      );
+    }
+  } else if (ta < 9) {
+    for (const t of [trL, trR]) t.add(P.pos.x, P.pos.y, P.pos.z, 0, 0, 0, 0.05, 0);
+    ta = 10;
+  }
+  if (P.st == "rail" && !/box|log/.test(P.rail.r.type) && Math.random() < dt * 50) {
+    const p = P.pos;
+    spray.emit(
+      p.x,
+      p.y + 0.02,
+      p.z,
+      P.vel.x * 0.45 + Math.random() * 4 - 2,
+      1 + Math.random() * 2.6,
+      P.vel.z * 0.45 + Math.random() * 4 - 2,
+      0.2 + Math.random() * 0.35,
+      0.006,
+    );
+  }
+  {
+    const N = world.N,
+      i = cl(((P.pos.x / world.S + 0.5) * N) | 0, 0, N - 1),
+      j = cl(((P.pos.z / world.S + 0.5) * N) | 0, 0, N - 1),
+      u = spray.m.material.uniforms.uLit;
+    u.value = lerp(u.value, world.M[(j * N + i) * 4 + 3] / 255, damp(6, dt));
+  }
+  const w = SN.wind;
+  if (Math.random() < dt * w * 24) {
+    const a = Math.random() * 6.28,
+      r = 4 + Math.random() * 24,
+      x = P.pos.x + P.vel.x + Math.cos(a) * r,
+      z = P.pos.z + P.vel.z + Math.sin(a) * r;
+    spray.emit(x, world.base(x, z) + 0.15, z, 3 + w * 4, 0.35, 1.2, 0.9 + Math.random(), 0.3 + Math.random() * 0.35);
+  }
+  spray.update(dt, w);
+}
+function lights() {
+  if (!SN.night) return;
+  if (S.state == "menu") cs.yaw = 0;
+  const f = S.state == "drone" ? V(0, 0, -1).applyQuaternion(cam.quaternion) : V(Math.sin(cs.yaw), 0, Math.cos(cs.yaw)),
+    c = S.state == "drone" ? cam.position : RP;
+  lamp.position
+    .copy(c)
+    .add(V(0, 1.5, 0))
+    .addScaledVector(f, 0.3);
+  lamp.target.position
+    .copy(c)
+    .addScaledVector(f, 12)
+    .add(V(0, -1.2, 0));
+  lamp.target.updateMatrixWorld();
+  const L = (world.lampP || [])
+    .map((p) => [p.distanceToSquared(c.clone().addScaledVector(f, 10)), p])
+    .sort((a, b) => a[0] - b[0]);
+  pls.forEach((p, i) => {
+    const q = L[i];
+    p.intensity = q && q[0] < 16000 ? 150 * cl(SN.night * 1.5) : 0;
+    if (q) p.position.copy(q[1]);
+  });
+}
 // ---------- camera ----------
-const cs={yaw:0,pos:V(),look:V(),init:1,shake:0,fov:62},RP=V(),CAMS=['Follow','Low and close','Wide','Rider view'];
-function camera(dt,t){const v=P.vel,h=Math.hypot(v.x,v.z),sp=v.length();if(h>(P.st=='crash'?3:1.5)&&!P.pipe)cs.yaw+=wrap(Math.atan2(v.x,v.z)-cs.yaw)*damp(P.st=='air'?1.4:P.st=='crash'?.8:4,dt);const m=S.cam,y=cs.yaw,air=P.st=='air'?Math.min(1,G.air*1.2):0,[D,H,L]=[[4.1,1.55,.92],[2.9,.65,.85],[8,3.6,1.0],[0,0,0]][m],pt=cam.aspect<1?1.35:1,f=V(Math.sin(y),0,Math.cos(y)),tgt=RP.clone();
- if(m==3){sk.root.updateMatrixWorld();const hp=sk.head.getWorldPosition(V()),q=sk.root.quaternion;hp.add(V(0,.17,.14).applyQuaternion(q));cam.position.copy(hp);cam.up.copy(up).applyQuaternion(q);cam.lookAt(hp.clone().add(V(0,-.22,1).applyQuaternion(q)));sk.head.visible=false}
- else{const want=tgt.clone().addScaledVector(f,-(D+air*.8+sp*.025)*pt);want.y=tgt.y+(H+air*.2)*pt-cl(v.y/Math.max(h,3),-.75,.3)*D*.55;const gh=world.height(want.x,want.z)+.45;if(want.y<gh)want.y=gh;sk.head.visible=true;cam.up.set(0,1,0);const lk=tgt.clone().add(V(0,L,0)).addScaledVector(f,1.0+sp*.03);if(cs.init){cs.pos.copy(want);cs.look.copy(lk);cs.init=0}cs.pos.x=lerp(cs.pos.x,want.x,damp(13,dt));cs.pos.z=lerp(cs.pos.z,want.z,damp(13,dt));cs.pos.y=lerp(cs.pos.y,want.y,damp(P.st=='air'?5:10,dt));cs.look.lerp(lk,damp(18,dt));const g2=world.height(cs.pos.x,cs.pos.z)+.35;if(cs.pos.y<g2)cs.pos.y=g2;cam.position.copy(cs.pos);cam.lookAt(cs.look);cam.rotateZ(-(P.tilt||0)*.05)}
- cs.shake*=Math.exp(-5*dt);const s=cs.shake*.12+cl((sp-22)/40)*.012;cam.position.x+=Math.sin(t*47)*s;cam.position.y+=Math.sin(t*59)*s;cs.fov=lerp(cs.fov,(m==3?84:62)+cl(sp/32)*20,damp(3,dt));cam.fov=cs.fov*(cam.aspect<1?1.12:1);cam.updateProjectionMatrix()}
-const MC={y:0,c:0};function menuCam(t,dt){const cu=S.page=='cust'?1:0;MC.c=lerp(MC.c,cu,damp(5,dt));MC.y+=(-(inp.rx||0)*2.2)*dt;const w=innerWidth>innerHeight,p=P.pos,su=U.uSun.value,y=P.yaw+cl(wrap(Math.atan2(su.x,su.z)-P.yaw),-.95,.95)+MC.y+(cu?0:Math.sin(t*.09)*.22),d=lerp(w?3.7:4.6,w?3.0:3.8,MC.c),h=lerp(.62,1.02,MC.c);cam.position.set(p.x+Math.sin(y)*d,p.y+h,p.z+Math.cos(y)*d);const g=world.height(cam.position.x,cam.position.z)+.35;if(cam.position.y<g)cam.position.y=g;cam.up.set(0,1,0);cam.lookAt(p.x,p.y+lerp(1.22,1.0,MC.c),p.z);cam.fov=w?46:58;cam.updateProjectionMatrix();if(w)cam.setViewOffset(innerWidth,innerHeight,-innerWidth*.20,0,innerWidth,innerHeight);else cam.setViewOffset(innerWidth,innerHeight,0,innerHeight*.22,innerWidth,innerHeight);sk.head.visible=true}
+const cs = { yaw: 0, pos: V(), look: V(), init: 1, shake: 0, fov: 62 },
+  RP = V(),
+  CAMS = ["Follow", "Low and close", "Wide", "Rider view"];
+function camera(dt, t) {
+  const v = P.vel,
+    h = Math.hypot(v.x, v.z),
+    sp = v.length();
+  if (h > (P.st == "crash" ? 3 : 1.5) && !P.pipe)
+    cs.yaw += wrap(Math.atan2(v.x, v.z) - cs.yaw) * damp(P.st == "air" ? 1.4 : P.st == "crash" ? 0.8 : 4, dt);
+  const m = S.cam,
+    y = cs.yaw,
+    air = P.st == "air" ? Math.min(1, G.air * 1.2) : 0,
+    [D, H, L] = [
+      [4.1, 1.55, 0.92],
+      [2.9, 0.65, 0.85],
+      [8, 3.6, 1.0],
+      [0, 0, 0],
+    ][m],
+    pt = cam.aspect < 1 ? 1.35 : 1,
+    f = V(Math.sin(y), 0, Math.cos(y)),
+    tgt = RP.clone();
+  if (m == 3) {
+    sk.root.updateMatrixWorld();
+    const hp = sk.head.getWorldPosition(V()),
+      q = sk.root.quaternion;
+    hp.add(V(0, 0.17, 0.14).applyQuaternion(q));
+    cam.position.copy(hp);
+    cam.up.copy(up).applyQuaternion(q);
+    cam.lookAt(hp.clone().add(V(0, -0.22, 1).applyQuaternion(q)));
+    sk.head.visible = false;
+  } else {
+    const want = tgt.clone().addScaledVector(f, -(D + air * 0.8 + sp * 0.025) * pt);
+    want.y = tgt.y + (H + air * 0.2) * pt - cl(v.y / Math.max(h, 3), -0.75, 0.3) * D * 0.55;
+    const gh = world.height(want.x, want.z) + 0.45;
+    if (want.y < gh) want.y = gh;
+    sk.head.visible = true;
+    cam.up.set(0, 1, 0);
+    const lk = tgt
+      .clone()
+      .add(V(0, L, 0))
+      .addScaledVector(f, 1.0 + sp * 0.03);
+    if (cs.init) {
+      cs.pos.copy(want);
+      cs.look.copy(lk);
+      cs.init = 0;
+    }
+    cs.pos.x = lerp(cs.pos.x, want.x, damp(13, dt));
+    cs.pos.z = lerp(cs.pos.z, want.z, damp(13, dt));
+    cs.pos.y = lerp(cs.pos.y, want.y, damp(P.st == "air" ? 5 : 10, dt));
+    cs.look.lerp(lk, damp(18, dt));
+    const g2 = world.height(cs.pos.x, cs.pos.z) + 0.35;
+    if (cs.pos.y < g2) cs.pos.y = g2;
+    cam.position.copy(cs.pos);
+    cam.lookAt(cs.look);
+    cam.rotateZ(-(P.tilt || 0) * 0.05);
+  }
+  cs.shake *= Math.exp(-5 * dt);
+  const s = cs.shake * 0.12 + cl((sp - 22) / 40) * 0.012;
+  cam.position.x += Math.sin(t * 47) * s;
+  cam.position.y += Math.sin(t * 59) * s;
+  cs.fov = lerp(cs.fov, (m == 3 ? 84 : 62) + cl(sp / 32) * 20, damp(3, dt));
+  cam.fov = cs.fov * (cam.aspect < 1 ? 1.12 : 1);
+  cam.updateProjectionMatrix();
+}
+const MC = { y: 0, c: 0 };
+function menuCam(t, dt) {
+  const cu = S.page == "cust" ? 1 : 0;
+  MC.c = lerp(MC.c, cu, damp(5, dt));
+  MC.y += -(inp.rx || 0) * 2.2 * dt;
+  const w = innerWidth > innerHeight,
+    p = P.pos,
+    su = U.uSun.value,
+    y = P.yaw + cl(wrap(Math.atan2(su.x, su.z) - P.yaw), -0.95, 0.95) + MC.y + (cu ? 0 : Math.sin(t * 0.09) * 0.22),
+    d = lerp(w ? 3.7 : 4.6, w ? 3.0 : 3.8, MC.c),
+    h = lerp(0.62, 1.02, MC.c);
+  cam.position.set(p.x + Math.sin(y) * d, p.y + h, p.z + Math.cos(y) * d);
+  const g = world.height(cam.position.x, cam.position.z) + 0.35;
+  if (cam.position.y < g) cam.position.y = g;
+  cam.up.set(0, 1, 0);
+  cam.lookAt(p.x, p.y + lerp(1.22, 1.0, MC.c), p.z);
+  cam.fov = w ? 46 : 58;
+  cam.updateProjectionMatrix();
+  if (w) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.2, 0, innerWidth, innerHeight);
+  else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.22, innerWidth, innerHeight);
+  sk.head.visible = true;
+}
 // ---------- the menu plays real tricks behind it, filmed like a ski edit ----------
-const DM={i:-1,c:null,t:0,on:false,L:[]};
-const mv={
- spin:(P,l,a)=>{const s=P.st=='ground'&&P.pos.z>l-15;return{rx:s?a:0,lx:P.st=='ground'&&P.pos.z>l-3?a:0,...(P.st=='air'&&G.air>1.0?{rx:-a*.4}:{}),rt:P.st=='ground'&&P.pos.z>l-9&&P.pos.z<l-1?1:0,...(P.st=='air'&&G.air>.35&&G.air<1.3?{lb:1,ly:0}:{})}},
- flip:(P,l,a)=>({ry:P.st=='ground'&&P.pos.z>l-3?a:0,rt:P.st=='ground'&&P.pos.z>l-9&&P.pos.z<l-1?1:0,...(P.st=='air'&&G.air>.5&&G.air<1.3?{rb:1}:{})}),
- grab:(P,l,a)=>({rt:P.st=='ground'&&P.pos.z>l-9&&P.pos.z<l-1?1:0,...(P.st=='air'&&G.air>.22&&G.air<1.45?(a>0?{lb:1,lx:-1}:{rb:1,ly:-1}):{})}),
- cork:(P,l,a)=>{const g=P.st=='ground';return{rx:g&&P.pos.z>l-12?a:0,lx:g&&P.pos.z>l-3?.7*a:0,ly:g&&P.pos.z>l-3?-.8:0,lt:g&&P.pos.z>l-9&&P.pos.z<l-1?1:0}},
- shifty:(P,l,a)=>({rt:P.st=='ground'&&P.pos.z>l-9&&P.pos.z<l-1?1:0,...(P.st=='air'&&G.air>.3&&G.air<1.2?{lx:a,rx:-a}:{})}),
- rail:(P,l,a)=>P.st=='rail'?{lx:G.railT>.12&&G.railT<.42?.85*a:0}:{},none:()=>({})};
-function demoList(){const L=[],js=world.park.sc.filter(e=>e.k=='jump'&&e.h>2),rs=world.rails.filter(r=>/rainbow|kink|s|flatdown/.test(r.type)&&r.len>11),cs2=world.park.sc.filter(e=>e.k=='cliff'),T=[['cork',1],['grab',1],['flip',-1],['spin',-1],['shifty',1],['grab',-1],['spin',1]];js.forEach((e,i)=>L.push({x:e.x,z:e.z-e.R-(e.h>4?52:42),l:e.z,sp:e.h>4?62:e.h>3?53:46,m:T[i%7][0],a:T[i%7][1],e:[e.x+(i%2?1:-1)*(e.w/2+4.5),e.z+e.T*.75],big:1}));rs.slice(0,8).forEach((q,i)=>{const a=q.pts[0],b=q.pts[q.pts.length-1];L.push({x:a[0],z:a[2]-25,l:a[2],sp:31,m:'rail',a:i%2?1:-1,e:[a[0]+(i%2?3.4:-3.4),(a[2]+b[2])/2+3]})});cs2.forEach((e,i)=>L.push({x:e.x,z:e.z-38,l:e.z,sp:36,m:i%2?'grab':'none',a:1,e:[e.x+5,e.z+13],big:1}));const o=[],A=L.filter(q=>q.big),B=L.filter(q=>!q.big);for(let i=0;i<Math.max(A.length,B.length);i++){if(A[(i*3)%A.length])o.push(A[(i*3)%A.length]);if(B[i])o.push(B[i])}return o}
-function demo(on){DM.on=on;if(on){DM.L=demoList();DM.t=99;DM.i=-1;demoNext()}else $('fade').className=''}
-function demoNext(){DM.i++;const c=DM.c=DM.L[DM.i%DM.L.length];if(!c)return;const u={...SP};Object.assign(SP,{x:c.x,z:c.z,yaw:0,sp:c.sp,sw:false});spawn();Object.assign(SP,u);DM.t=0;DM.cam=DM.i%3;DM.land=0;DM.s=1;cs.init=1;warm()}
-function demoTick(dt,t){const c=DM.c;if(!c)return;DM.t+=dt;const real=inp,air=P.st=='air'&&G.air>.15,tg=P.st=='crash'?.75:air?.55:1;DM.s=lerp(DM.s,tg,damp(6,dt));inp={...Z,...(P.st=='ground'?{lx:cl((P.pos.x-c.x)*.10+P.vel.x*.16,-.5,.5)}:P.st=='air'&&G.air>.25&&c.m!='flip'&&c.m!='cork'?{ly:.35}:{}),...(DM.t>.1?mv[c.m](P,c.l,c.a):{}),e:{}};acc+=dt*DM.s;{const k={land:K.land,tough:K.tough,mag:K.mag};K.land=1.3;K.tough=1.6;K.mag=1.6;while(acc>=H){step(H);acc-=H}Object.assign(K,k)}RP.lerpVectors(P.prev,P.pos,acc/H);if(P.pos.distanceTo(P.prev)>3)RP.copy(P.pos);animate(dt*DM.s,t);effects(dt*DM.s);inp=real;
- if(P.pos.z>c.l+6&&(P.st=='ground'||P.st=='crash'))DM.land+=dt;const lim=P.st=='crash'?3.6:1.5,end=DM.land>lim||DM.t>11;$('fade').className=end||DM.t<.18?'on':'';if(DM.land>lim+.32||DM.t>11.4)demoNext();
- const f=RP,w=innerWidth>innerHeight,k=w?1:1.3;let q;if(DM.cam==0||P.pos.z<c.l-26){q=V(f.x+(DM.i%2?4.2:-4.2)*k,f.y+1.0,f.z+2.6);cs.pos.lerp(q,cs.init?1:damp(7,dt))}else if(DM.cam==1){q=V(c.e[0],world.height(c.e[0],c.e[1])+1.1,c.e[1]);cs.pos.lerp(q,1)}else{q=V(f.x+2.2,f.y+2.4,f.z-5.4*k);cs.pos.lerp(q,cs.init?1:damp(5,dt))}cs.init=0;const g=world.height(cs.pos.x,cs.pos.z)+.4;if(cs.pos.y<g)cs.pos.y=g;cam.position.copy(cs.pos);cam.up.set(0,1,0);cs.look.lerp(f.clone().add(V(0,.95,0)),damp(16,dt));if(DM.t<.05)cs.look.copy(f);cam.lookAt(cs.look);const d=cam.position.distanceTo(f);cam.fov=cl(2*Math.atan(2.5*k/d)*57.3,17,62);cam.updateProjectionMatrix();if(w)cam.setViewOffset(innerWidth,innerHeight,-innerWidth*.17,0,innerWidth,innerHeight);else cam.setViewOffset(innerWidth,innerHeight,0,innerHeight*.2,innerWidth,innerHeight);sk.head.visible=true;const n=P.st=='crash'?'Bail':P.st=='rail'?railName():G.air>.75?airName():'';if(n)$('dtr').textContent=n}
+const DM = { i: -1, c: null, t: 0, on: false, L: [] };
+const mv = {
+  spin: (P, l, a) => {
+    const s = P.st == "ground" && P.pos.z > l - 15;
+    return {
+      rx: s ? a : 0,
+      lx: P.st == "ground" && P.pos.z > l - 3 ? a : 0,
+      ...(P.st == "air" && G.air > 1.0 ? { rx: -a * 0.4 } : {}),
+      rt: P.st == "ground" && P.pos.z > l - 9 && P.pos.z < l - 1 ? 1 : 0,
+      ...(P.st == "air" && G.air > 0.35 && G.air < 1.3 ? { lb: 1, ly: 0 } : {}),
+    };
+  },
+  flip: (P, l, a) => ({
+    ry: P.st == "ground" && P.pos.z > l - 3 ? a : 0,
+    rt: P.st == "ground" && P.pos.z > l - 9 && P.pos.z < l - 1 ? 1 : 0,
+    ...(P.st == "air" && G.air > 0.5 && G.air < 1.3 ? { rb: 1 } : {}),
+  }),
+  grab: (P, l, a) => ({
+    rt: P.st == "ground" && P.pos.z > l - 9 && P.pos.z < l - 1 ? 1 : 0,
+    ...(P.st == "air" && G.air > 0.22 && G.air < 1.45 ? (a > 0 ? { lb: 1, lx: -1 } : { rb: 1, ly: -1 }) : {}),
+  }),
+  cork: (P, l, a) => {
+    const g = P.st == "ground";
+    return {
+      rx: g && P.pos.z > l - 12 ? a : 0,
+      lx: g && P.pos.z > l - 3 ? 0.7 * a : 0,
+      ly: g && P.pos.z > l - 3 ? -0.8 : 0,
+      lt: g && P.pos.z > l - 9 && P.pos.z < l - 1 ? 1 : 0,
+    };
+  },
+  shifty: (P, l, a) => ({
+    rt: P.st == "ground" && P.pos.z > l - 9 && P.pos.z < l - 1 ? 1 : 0,
+    ...(P.st == "air" && G.air > 0.3 && G.air < 1.2 ? { lx: a, rx: -a } : {}),
+  }),
+  rail: (P, l, a) => (P.st == "rail" ? { lx: G.railT > 0.12 && G.railT < 0.42 ? 0.85 * a : 0 } : {}),
+  none: () => ({}),
+};
+function demoList() {
+  const L = [],
+    js = world.park.sc.filter((e) => e.k == "jump" && e.h > 2),
+    rs = world.rails.filter((r) => /rainbow|kink|s|flatdown/.test(r.type) && r.len > 11),
+    cs2 = world.park.sc.filter((e) => e.k == "cliff"),
+    T = [
+      ["cork", 1],
+      ["grab", 1],
+      ["flip", -1],
+      ["spin", -1],
+      ["shifty", 1],
+      ["grab", -1],
+      ["spin", 1],
+    ];
+  js.forEach((e, i) =>
+    L.push({
+      x: e.x,
+      z: e.z - e.R - (e.h > 4 ? 52 : 42),
+      l: e.z,
+      sp: e.h > 4 ? 62 : e.h > 3 ? 53 : 46,
+      m: T[i % 7][0],
+      a: T[i % 7][1],
+      e: [e.x + (i % 2 ? 1 : -1) * (e.w / 2 + 4.5), e.z + e.T * 0.75],
+      big: 1,
+    }),
+  );
+  rs.slice(0, 8).forEach((q, i) => {
+    const a = q.pts[0],
+      b = q.pts[q.pts.length - 1];
+    L.push({
+      x: a[0],
+      z: a[2] - 25,
+      l: a[2],
+      sp: 31,
+      m: "rail",
+      a: i % 2 ? 1 : -1,
+      e: [a[0] + (i % 2 ? 3.4 : -3.4), (a[2] + b[2]) / 2 + 3],
+    });
+  });
+  cs2.forEach((e, i) =>
+    L.push({ x: e.x, z: e.z - 38, l: e.z, sp: 36, m: i % 2 ? "grab" : "none", a: 1, e: [e.x + 5, e.z + 13], big: 1 }),
+  );
+  const o = [],
+    A = L.filter((q) => q.big),
+    B = L.filter((q) => !q.big);
+  for (let i = 0; i < Math.max(A.length, B.length); i++) {
+    if (A[(i * 3) % A.length]) o.push(A[(i * 3) % A.length]);
+    if (B[i]) o.push(B[i]);
+  }
+  return o;
+}
+function demo(on) {
+  DM.on = on;
+  if (on) {
+    DM.L = demoList();
+    DM.t = 99;
+    DM.i = -1;
+    demoNext();
+  } else $("fade").className = "";
+}
+function demoNext() {
+  DM.i++;
+  const c = (DM.c = DM.L[DM.i % DM.L.length]);
+  if (!c) return;
+  const u = { ...SP };
+  Object.assign(SP, { x: c.x, z: c.z, yaw: 0, sp: c.sp, sw: false });
+  spawn();
+  Object.assign(SP, u);
+  DM.t = 0;
+  DM.cam = DM.i % 3;
+  DM.land = 0;
+  DM.s = 1;
+  cs.init = 1;
+  warm();
+}
+function demoTick(dt, t) {
+  const c = DM.c;
+  if (!c) return;
+  DM.t += dt;
+  const real = inp,
+    air = P.st == "air" && G.air > 0.15,
+    tg = P.st == "crash" ? 0.75 : air ? 0.55 : 1;
+  DM.s = lerp(DM.s, tg, damp(6, dt));
+  inp = {
+    ...Z,
+    ...(P.st == "ground"
+      ? { lx: cl((P.pos.x - c.x) * 0.1 + P.vel.x * 0.16, -0.5, 0.5) }
+      : P.st == "air" && G.air > 0.25 && c.m != "flip" && c.m != "cork"
+        ? { ly: 0.35 }
+        : {}),
+    ...(DM.t > 0.1 ? mv[c.m](P, c.l, c.a) : {}),
+    e: {},
+  };
+  acc += dt * DM.s;
+  {
+    const k = { land: K.land, tough: K.tough, mag: K.mag };
+    K.land = 1.3;
+    K.tough = 1.6;
+    K.mag = 1.6;
+    while (acc >= H) {
+      step(H);
+      acc -= H;
+    }
+    Object.assign(K, k);
+  }
+  RP.lerpVectors(P.prev, P.pos, acc / H);
+  if (P.pos.distanceTo(P.prev) > 3) RP.copy(P.pos);
+  animate(dt * DM.s, t);
+  effects(dt * DM.s);
+  inp = real;
+  if (P.pos.z > c.l + 6 && (P.st == "ground" || P.st == "crash")) DM.land += dt;
+  const lim = P.st == "crash" ? 3.6 : 1.5,
+    end = DM.land > lim || DM.t > 11;
+  $("fade").className = end || DM.t < 0.18 ? "on" : "";
+  if (DM.land > lim + 0.32 || DM.t > 11.4) demoNext();
+  const f = RP,
+    w = innerWidth > innerHeight,
+    k = w ? 1 : 1.3;
+  let q;
+  if (DM.cam == 0 || P.pos.z < c.l - 26) {
+    q = V(f.x + (DM.i % 2 ? 4.2 : -4.2) * k, f.y + 1.0, f.z + 2.6);
+    cs.pos.lerp(q, cs.init ? 1 : damp(7, dt));
+  } else if (DM.cam == 1) {
+    q = V(c.e[0], world.height(c.e[0], c.e[1]) + 1.1, c.e[1]);
+    cs.pos.lerp(q, 1);
+  } else {
+    q = V(f.x + 2.2, f.y + 2.4, f.z - 5.4 * k);
+    cs.pos.lerp(q, cs.init ? 1 : damp(5, dt));
+  }
+  cs.init = 0;
+  const g = world.height(cs.pos.x, cs.pos.z) + 0.4;
+  if (cs.pos.y < g) cs.pos.y = g;
+  cam.position.copy(cs.pos);
+  cam.up.set(0, 1, 0);
+  cs.look.lerp(f.clone().add(V(0, 0.95, 0)), damp(16, dt));
+  if (DM.t < 0.05) cs.look.copy(f);
+  cam.lookAt(cs.look);
+  const d = cam.position.distanceTo(f);
+  cam.fov = cl(2 * Math.atan((2.5 * k) / d) * 57.3, 17, 62);
+  cam.updateProjectionMatrix();
+  if (w) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.17, 0, innerWidth, innerHeight);
+  else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.2, innerWidth, innerHeight);
+  sk.head.visible = true;
+  const n = P.st == "crash" ? "Bail" : P.st == "rail" ? railName() : G.air > 0.75 ? airName() : "";
+  if (n) $("dtr").textContent = n;
+}
 // ---------- replay editor ----------
-let rp=null;const RS={t:0,play:true,sp:1,cam:0,ui:true,rec:null,tri:V()},RC=['Follow','Side','Front','Tripod','Free camera','Keyframes'],SPD=[.1,.25,.5,1,2];
-function replayOpen(){if(!rp||rp.len<1){note('Ride first, then replay');return}show('hud');S.state='replay';document.body.dataset.v='replay';$('hud').hidden=true;$('rep').hidden=false;hat(0);Object.assign(RS,{t:Math.max(0,rp.len-8),play:true,sp:3,cam:0,ui:true,rec:null});const f=rp.show(RS.t);RS.tri.fromArray(f.p).add(V(4,1.6,7));DR.p.copy(RS.tri);repUI()}
-function replayClose(){if(RS.rec)RS.rec.stop();$('rep').hidden=true;S.state='pause';sk.head.visible=true;spdUI();show('pause')}
-function repUI(){$('rpl').textContent=RS.play?'Pause':'Play';$('rsp').textContent=SPD[RS.sp]+'x';$('rcm').textContent=RC[RS.cam];$('rky').textContent=rp.keys.length?`Keyframe (${rp.keys.length})`:'Keyframe';$('rtl').max=rp.len;$('rkm').innerHTML=rp.keys.map(k=>`<i style="left:${k.t/rp.len*100}%"></i>`).join('');$('rep').className=RS.ui?'':'off'}
-const repDo={play(){RS.play=!RS.play;if(RS.t>=rp.len-.05)RS.t=0},speed(){RS.sp=(RS.sp+1)%SPD.length},cam(d=1){RS.cam=(RS.cam+d+RC.length)%RC.length;if(RS.cam==3)RS.tri.copy(cam.position);if(RS.cam==4){DR.p.copy(cam.position);const d=V(0,0,-1).applyQuaternion(cam.quaternion);DR.yaw=Math.atan2(d.x,d.z);DR.pit=Math.asin(cl(d.y,-1,1))}},key(){rp.addKey(RS.t,cam);snd.ui(1)},clear(){rp.keys=[]},hide(){RS.ui=!RS.ui},close:replayClose,save:exportClip};
-function exportClip(){if(RS.rec)return;const c=$('c');if(!c.captureStream||!window.MediaRecorder){$('rst').textContent='This device cannot record video';return}const ty=['video/mp4;codecs=avc1.42E01E','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(q=>MediaRecorder.isTypeSupported(q))||'';const st=c.captureStream(60),B=[],m=RS.rec=new MediaRecorder(st,{mimeType:ty||undefined,videoBitsPerSecond:14e6});m.ondataavailable=e=>e.data.size&&B.push(e.data);m.onstop=()=>{RS.rec=null;RS.ui=true;repUI();const mp=/mp4/.test(ty),bl=new Blob(B,{type:mp?'video/mp4':'video/webm'}),n=`fall-line-${Date.now()}.${mp?'mp4':'webm'}`;if(Native&&Native.saveChunk){const R2=new FileReader();R2.onload=()=>{const d=R2.result.split(',')[1];for(let i=0;i<d.length;i+=700000)Native.saveChunk(n,d.slice(i,i+700000),i+700000>=d.length)};R2.readAsDataURL(bl)}else{const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3)}$('rst').textContent='Saved '+n};RS.end=RS.t<rp.len-1?rp.len:rp.len;if(RS.t>rp.len-1)RS.t=0;RS.play=true;RS.ui=false;repUI();m.start(500)}
-function replayTick(dt,t){const e=inp.e;if(!RS.rec){if(e.start||e.b)return replayClose();if(e.a||e.hold)repDo.play();if(e.x)repDo.key();if(e.y)repDo.hide();if(e.right)repDo.cam(1);if(e.left)repDo.cam(-1);if(e.up)RS.sp=Math.min(4,RS.sp+1);if(e.down)RS.sp=Math.max(0,RS.sp-1);const sc=inp.rt-inp.lt;if(Math.abs(sc)>.1){RS.t+=sc*dt*6;RS.play=false}if(e.a||e.hold||e.x||e.y||e.nx||e.ny||e.rt||e.lt||e.left||e.right||e.up||e.down)repUI()}
- if(RS.play)RS.t+=dt*SPD[RS.sp];if(RS.t>=rp.len){if(RS.rec)RS.rec.stop();else RS.t=0}RS.t=cl(RS.t,0,rp.len);const f=rp.show(RS.t);RP.fromArray(f.p);const p=RP,v=V().fromArray(f.v),h=Math.hypot(v.x,v.z),y=h>1?Math.atan2(v.x,v.z):cs.yaw;cs.yaw+=wrap(y-cs.yaw)*damp(5,dt);const F=V(Math.sin(cs.yaw),0,Math.cos(cs.yaw)),R3=V(F.z,0,-F.x),lk=p.clone().add(V(0,.95,0));sk.head.visible=true;cam.up.set(0,1,0);let q=null;
- if(RS.cam==0)q=p.clone().addScaledVector(F,-4.6).add(V(0,1.9,0));else if(RS.cam==1)q=p.clone().addScaledVector(R3,4.4).addScaledVector(F,.6).add(V(0,.95,0));else if(RS.cam==2)q=p.clone().addScaledVector(F,4.4).addScaledVector(R3,1.2).add(V(0,.8,0));else if(RS.cam==3)q=RS.tri.clone();
- if(RS.cam==5&&rp.path(RS.t,cam)){}else if(RS.cam==4||RS.cam==5){if(RS.cam==5)$('rst').textContent='Add keyframes with the free camera first';const I=inp,f2=V(Math.sin(DR.yaw),0,Math.cos(DR.yaw)),r2=V(-f2.z,0,f2.x),k=9*dt;DR.yaw-=I.rx*1.7*dt;DR.pit=cl(DR.pit+I.ry*1.2*dt,-1.45,1.2);DR.p.addScaledVector(f2,I.ly*k).addScaledVector(r2,I.lx*k);DR.p.y+=((I.rb||I.kup?1:0)-(I.lb||I.kdn?1:0))*k*.7;const g=world.height(DR.p.x,DR.p.z)+.3;if(DR.p.y<g)DR.p.y=g;cam.position.copy(DR.p);cam.lookAt(DR.p.clone().add(V(Math.sin(DR.yaw)*Math.cos(DR.pit),Math.sin(DR.pit),Math.cos(DR.yaw)*Math.cos(DR.pit))));cam.fov=50}
- else{const g=world.height(q.x,q.z)+.35;if(q.y<g)q.y=g;if(q.distanceTo(cs.pos)>25)cs.pos.copy(q);cs.pos.lerp(q,RS.cam==3?1:damp(8,dt));cam.position.copy(cs.pos);cam.lookAt(lk);cam.fov=RS.cam==3?cl(2*Math.atan(2.6/cam.position.distanceTo(p))*57.3,12,60):54}cam.updateProjectionMatrix();
- if(RS.play&&f.st!='air'){const s=v.length(),n=(f.sl*.3+(f.st=='crash'?1:.1))*Math.min(1,s/7)*dt*40*SPD[RS.sp];for(let i=0;i<Math.min(12,n+(Math.random()<n%1?1:0));i++)spray.emit(p.x+Math.random()*.6-.3,p.y+(f.st=='crash'?-.1:.04),p.z+Math.random()*.6-.3,v.x*.5+Math.random()*2-1,.6+Math.random()*2,v.z*.5+Math.random()*2-1,.4+Math.random()*.7,Math.random()<.5?.03:.2+Math.random()*.25)}spray.update(RS.play?dt*SPD[RS.sp]:0,0);if(document.activeElement!=$('rtl')||RS.play)$('rtl').value=RS.t;$('rtm').textContent=`${RS.t.toFixed(1)} / ${rp.len.toFixed(1)} s`;$('rnm').textContent=f.tr||'';if((RS.lk=(RS.lk||0)-dt)<0){RS.lk=.1;link.send({t:'rep',tm:RS.t,len:rp.len,play:RS.play,sp:SPD[RS.sp]+'x',cam:RC[RS.cam],keys:rp.keys.length,tr:f.tr||'',msg:$('rst').textContent})}}
+let rp = null;
+const RS = { t: 0, play: true, sp: 1, cam: 0, ui: true, rec: null, tri: V() },
+  RC = ["Follow", "Side", "Front", "Tripod", "Free camera", "Keyframes"],
+  SPD = [0.1, 0.25, 0.5, 1, 2];
+function replayOpen() {
+  if (!rp || rp.len < 1) {
+    note("Ride first, then replay");
+    return;
+  }
+  show("hud");
+  S.state = "replay";
+  document.body.dataset.v = "replay";
+  $("hud").hidden = true;
+  $("rep").hidden = false;
+  hat(0);
+  Object.assign(RS, { t: Math.max(0, rp.len - 8), play: true, sp: 3, cam: 0, ui: true, rec: null });
+  const f = rp.show(RS.t);
+  RS.tri.fromArray(f.p).add(V(4, 1.6, 7));
+  DR.p.copy(RS.tri);
+  repUI();
+}
+function replayClose() {
+  if (RS.rec) RS.rec.stop();
+  $("rep").hidden = true;
+  S.state = "pause";
+  sk.head.visible = true;
+  spdUI();
+  show("pause");
+}
+function repUI() {
+  $("rpl").textContent = RS.play ? "Pause" : "Play";
+  $("rsp").textContent = SPD[RS.sp] + "x";
+  $("rcm").textContent = RC[RS.cam];
+  $("rky").textContent = rp.keys.length ? `Keyframe (${rp.keys.length})` : "Keyframe";
+  $("rtl").max = rp.len;
+  $("rkm").innerHTML = rp.keys.map((k) => `<i style="left:${(k.t / rp.len) * 100}%"></i>`).join("");
+  $("rep").className = RS.ui ? "" : "off";
+}
+const repDo = {
+  play() {
+    RS.play = !RS.play;
+    if (RS.t >= rp.len - 0.05) RS.t = 0;
+  },
+  speed() {
+    RS.sp = (RS.sp + 1) % SPD.length;
+  },
+  cam(d = 1) {
+    RS.cam = (RS.cam + d + RC.length) % RC.length;
+    if (RS.cam == 3) RS.tri.copy(cam.position);
+    if (RS.cam == 4) {
+      DR.p.copy(cam.position);
+      const d = V(0, 0, -1).applyQuaternion(cam.quaternion);
+      DR.yaw = Math.atan2(d.x, d.z);
+      DR.pit = Math.asin(cl(d.y, -1, 1));
+    }
+  },
+  key() {
+    rp.addKey(RS.t, cam);
+    snd.ui(1);
+  },
+  clear() {
+    rp.keys = [];
+  },
+  hide() {
+    RS.ui = !RS.ui;
+  },
+  close: replayClose,
+  save: exportClip,
+};
+function exportClip() {
+  if (RS.rec) return;
+  const c = $("c");
+  if (!c.captureStream || !window.MediaRecorder) {
+    $("rst").textContent = "This device cannot record video";
+    return;
+  }
+  const ty =
+    ["video/mp4;codecs=avc1.42E01E", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((q) =>
+      MediaRecorder.isTypeSupported(q),
+    ) || "";
+  const st = c.captureStream(60),
+    B = [],
+    m = (RS.rec = new MediaRecorder(st, { mimeType: ty || undefined, videoBitsPerSecond: 14e6 }));
+  m.ondataavailable = (e) => e.data.size && B.push(e.data);
+  m.onstop = () => {
+    RS.rec = null;
+    RS.ui = true;
+    repUI();
+    const mp = /mp4/.test(ty),
+      bl = new Blob(B, { type: mp ? "video/mp4" : "video/webm" }),
+      n = `fall-line-${Date.now()}.${mp ? "mp4" : "webm"}`;
+    if (Native && Native.saveChunk) {
+      const R2 = new FileReader();
+      R2.onload = () => {
+        const d = R2.result.split(",")[1];
+        for (let i = 0; i < d.length; i += 700000) Native.saveChunk(n, d.slice(i, i + 700000), i + 700000 >= d.length);
+      };
+      R2.readAsDataURL(bl);
+    } else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(bl);
+      a.download = n;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 9e3);
+    }
+    $("rst").textContent = "Saved " + n;
+  };
+  RS.end = RS.t < rp.len - 1 ? rp.len : rp.len;
+  if (RS.t > rp.len - 1) RS.t = 0;
+  RS.play = true;
+  RS.ui = false;
+  repUI();
+  m.start(500);
+}
+function replayTick(dt, t) {
+  const e = inp.e;
+  if (!RS.rec) {
+    if (e.start || e.b) return replayClose();
+    if (e.a || e.hold) repDo.play();
+    if (e.x) repDo.key();
+    if (e.y) repDo.hide();
+    if (e.right) repDo.cam(1);
+    if (e.left) repDo.cam(-1);
+    if (e.up) RS.sp = Math.min(4, RS.sp + 1);
+    if (e.down) RS.sp = Math.max(0, RS.sp - 1);
+    const sc = inp.rt - inp.lt;
+    if (Math.abs(sc) > 0.1) {
+      RS.t += sc * dt * 6;
+      RS.play = false;
+    }
+    if (e.a || e.hold || e.x || e.y || e.nx || e.ny || e.rt || e.lt || e.left || e.right || e.up || e.down) repUI();
+  }
+  if (RS.play) RS.t += dt * SPD[RS.sp];
+  if (RS.t >= rp.len) {
+    if (RS.rec) RS.rec.stop();
+    else RS.t = 0;
+  }
+  RS.t = cl(RS.t, 0, rp.len);
+  const f = rp.show(RS.t);
+  RP.fromArray(f.p);
+  const p = RP,
+    v = V().fromArray(f.v),
+    h = Math.hypot(v.x, v.z),
+    y = h > 1 ? Math.atan2(v.x, v.z) : cs.yaw;
+  cs.yaw += wrap(y - cs.yaw) * damp(5, dt);
+  const F = V(Math.sin(cs.yaw), 0, Math.cos(cs.yaw)),
+    R3 = V(F.z, 0, -F.x),
+    lk = p.clone().add(V(0, 0.95, 0));
+  sk.head.visible = true;
+  cam.up.set(0, 1, 0);
+  let q = null;
+  if (RS.cam == 0)
+    q = p
+      .clone()
+      .addScaledVector(F, -4.6)
+      .add(V(0, 1.9, 0));
+  else if (RS.cam == 1)
+    q = p
+      .clone()
+      .addScaledVector(R3, 4.4)
+      .addScaledVector(F, 0.6)
+      .add(V(0, 0.95, 0));
+  else if (RS.cam == 2)
+    q = p
+      .clone()
+      .addScaledVector(F, 4.4)
+      .addScaledVector(R3, 1.2)
+      .add(V(0, 0.8, 0));
+  else if (RS.cam == 3) q = RS.tri.clone();
+  if (RS.cam == 5 && rp.path(RS.t, cam)) {
+  } else if (RS.cam == 4 || RS.cam == 5) {
+    if (RS.cam == 5) $("rst").textContent = "Add keyframes with the free camera first";
+    const I = inp,
+      f2 = V(Math.sin(DR.yaw), 0, Math.cos(DR.yaw)),
+      r2 = V(-f2.z, 0, f2.x),
+      k = 9 * dt;
+    DR.yaw -= I.rx * 1.7 * dt;
+    DR.pit = cl(DR.pit + I.ry * 1.2 * dt, -1.45, 1.2);
+    DR.p.addScaledVector(f2, I.ly * k).addScaledVector(r2, I.lx * k);
+    DR.p.y += ((I.rb || I.kup ? 1 : 0) - (I.lb || I.kdn ? 1 : 0)) * k * 0.7;
+    const g = world.height(DR.p.x, DR.p.z) + 0.3;
+    if (DR.p.y < g) DR.p.y = g;
+    cam.position.copy(DR.p);
+    cam.lookAt(DR.p.clone().add(V(Math.sin(DR.yaw) * Math.cos(DR.pit), Math.sin(DR.pit), Math.cos(DR.yaw) * Math.cos(DR.pit))));
+    cam.fov = 50;
+  } else {
+    const g = world.height(q.x, q.z) + 0.35;
+    if (q.y < g) q.y = g;
+    if (q.distanceTo(cs.pos) > 25) cs.pos.copy(q);
+    cs.pos.lerp(q, RS.cam == 3 ? 1 : damp(8, dt));
+    cam.position.copy(cs.pos);
+    cam.lookAt(lk);
+    cam.fov = RS.cam == 3 ? cl(2 * Math.atan(2.6 / cam.position.distanceTo(p)) * 57.3, 12, 60) : 54;
+  }
+  cam.updateProjectionMatrix();
+  if (RS.play && f.st != "air") {
+    const s = v.length(),
+      n = (f.sl * 0.3 + (f.st == "crash" ? 1 : 0.1)) * Math.min(1, s / 7) * dt * 40 * SPD[RS.sp];
+    for (let i = 0; i < Math.min(12, n + (Math.random() < n % 1 ? 1 : 0)); i++)
+      spray.emit(
+        p.x + Math.random() * 0.6 - 0.3,
+        p.y + (f.st == "crash" ? -0.1 : 0.04),
+        p.z + Math.random() * 0.6 - 0.3,
+        v.x * 0.5 + Math.random() * 2 - 1,
+        0.6 + Math.random() * 2,
+        v.z * 0.5 + Math.random() * 2 - 1,
+        0.4 + Math.random() * 0.7,
+        Math.random() < 0.5 ? 0.03 : 0.2 + Math.random() * 0.25,
+      );
+  }
+  spray.update(RS.play ? dt * SPD[RS.sp] : 0, 0);
+  if (document.activeElement != $("rtl") || RS.play) $("rtl").value = RS.t;
+  $("rtm").textContent = `${RS.t.toFixed(1)} / ${rp.len.toFixed(1)} s`;
+  $("rnm").textContent = f.tr || "";
+  if ((RS.lk = (RS.lk || 0) - dt) < 0) {
+    RS.lk = 0.1;
+    link.send({
+      t: "rep",
+      tm: RS.t,
+      len: rp.len,
+      play: RS.play,
+      sp: SPD[RS.sp] + "x",
+      cam: RC[RS.cam],
+      keys: rp.keys.length,
+      tr: f.tr || "",
+      msg: $("rst").textContent,
+    });
+  }
+}
 // ---------- drone: spawn selector, session marker, object placer ----------
-const DR={p:V(),yaw:0,pit:-.35,obj:0},OBJ=[['Rail',{t:'rail',L:12}],['Box',{t:'box',L:10}],['Kinked rail',{t:'kink',L:15}],['Rainbow rail',{t:'rainbow',L:14,A:1.9}],['Ledge',{t:'ledge',L:12}],['Small kicker',{t:'kicker',L:7,h:1.5}],['Big kicker',{t:'kicker',L:12,h:3.2}]];
-const ring=new T.Group();{const a=new T.Mesh(new T.RingGeometry(.55,.8,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xff5a1f,transparent:true,opacity:.9,side:T.DoubleSide,depthTest:false})),b=new T.Mesh(new T.ConeGeometry(.3,.9,4).rotateX(Math.PI/2).translate(0,.02,1.5),new T.MeshBasicMaterial({color:0xff5a1f,depthTest:false}));ring.add(a,b);ring.visible=false;scene.add(ring)}
-function drone(on){if(on){S.state='drone';DR.p.copy(P.pos).add(V(-Math.sin(cs.yaw)*7,5,-Math.cos(cs.yaw)*7));DR.yaw=cs.yaw;DR.pit=-.35;ring.visible=true;$('drone').hidden=false;objUI()}else{S.state='play';ring.visible=false;$('drone').hidden=true;cs.init=1}}
-const objUI=()=>{$('dobj').textContent=OBJ[DR.obj][0]};
-function droneTick(dt,I){const f=V(Math.sin(DR.yaw),0,Math.cos(DR.yaw)),r=V(-f.z,0,f.x),k=(10+Math.max(0,DR.p.y-world.height(DR.p.x,DR.p.z))*.8)*dt;DR.yaw-=I.rx*1.9*dt;DR.pit=cl(DR.pit+I.ry*1.3*dt,-1.45,.7);DR.p.addScaledVector(f,I.ly*k).addScaledVector(r,I.lx*k);DR.p.y+=((I.rb||I.kup?1:0)-(I.lb||I.kdn?1:0))*k*.7;const lim=world.hd-45;DR.p.x=cl(DR.p.x,-lim,lim);DR.p.z=cl(DR.p.z,-lim,lim);const g=world.height(DR.p.x,DR.p.z)+1;if(DR.p.y<g)DR.p.y=g;cam.position.copy(DR.p);cam.up.set(0,1,0);const d=V(Math.sin(DR.yaw)*Math.cos(DR.pit),Math.sin(DR.pit),Math.cos(DR.yaw)*Math.cos(DR.pit));cam.lookAt(DR.p.clone().add(d));cam.fov=62;cam.updateProjectionMatrix();
- const q=DR.p.clone();for(let i=0;i<160;i++){q.addScaledVector(d,.6);if(q.y<world.height(q.x,q.z))break}DR.t=q;ring.position.set(q.x,world.height(q.x,q.z)+.06,q.z);ring.rotation.y=DR.yaw;const e=I.e;
- if(e.a||e.x)mark(q.x,q.z,DR.yaw,e.a);if(e.y){DR.obj=(DR.obj+1)%OBJ.length;objUI()}if(e.rt||e.hold)putObj();if(e.lt||e.b)undoObj();if(e.up||e.start)drone(false)}
-function mark(x,z,yaw,go){Object.assign(SP,{x,z,yaw,n:'Session marker'});note(go?'Spawn set':'Session marker set');snd.ping(1);if(go){drone(false);spawn();warm()}}
-function placeAt(o,x,z,a){world.placed.push({...o,x:+x.toFixed(2),z:+z.toFixed(2),a:+a.toFixed(3)});store.set('ob.'+S.place,world.placed);world.addObj(world.placed[world.placed.length-1]);world.buildFeatures();snd.ping(2);sendObj()}
-function putObj(){const q=DR.t;if(q)placeAt(OBJ[DR.obj][1],q.x,q.z,DR.yaw)}
-function undoObj(){if(!world.placed.length)return;world.placed.pop();store.set('ob.'+S.place,world.placed);world.features=[];world.rails=[];world.placeFeatures();for(const o of world.placed)world.addObj(o);world.buildFeatures();snd.hit(.3,300);sendObj()}
+const DR = { p: V(), yaw: 0, pit: -0.35, obj: 0 },
+  OBJ = [
+    ["Rail", { t: "rail", L: 12 }],
+    ["Box", { t: "box", L: 10 }],
+    ["Kinked rail", { t: "kink", L: 15 }],
+    ["Rainbow rail", { t: "rainbow", L: 14, A: 1.9 }],
+    ["Ledge", { t: "ledge", L: 12 }],
+    ["Small kicker", { t: "kicker", L: 7, h: 1.5 }],
+    ["Big kicker", { t: "kicker", L: 12, h: 3.2 }],
+  ];
+const ring = new T.Group();
+{
+  const a = new T.Mesh(
+      new T.RingGeometry(0.55, 0.8, 40).rotateX(-Math.PI / 2),
+      new T.MeshBasicMaterial({ color: 0xff5a1f, transparent: true, opacity: 0.9, side: T.DoubleSide, depthTest: false }),
+    ),
+    b = new T.Mesh(
+      new T.ConeGeometry(0.3, 0.9, 4).rotateX(Math.PI / 2).translate(0, 0.02, 1.5),
+      new T.MeshBasicMaterial({ color: 0xff5a1f, depthTest: false }),
+    );
+  ring.add(a, b);
+  ring.visible = false;
+  scene.add(ring);
+}
+function drone(on) {
+  if (on) {
+    S.state = "drone";
+    DR.p.copy(P.pos).add(V(-Math.sin(cs.yaw) * 7, 5, -Math.cos(cs.yaw) * 7));
+    DR.yaw = cs.yaw;
+    DR.pit = -0.35;
+    ring.visible = true;
+    $("drone").hidden = false;
+    objUI();
+  } else {
+    S.state = "play";
+    ring.visible = false;
+    $("drone").hidden = true;
+    cs.init = 1;
+  }
+}
+const objUI = () => {
+  $("dobj").textContent = OBJ[DR.obj][0];
+};
+function droneTick(dt, I) {
+  const f = V(Math.sin(DR.yaw), 0, Math.cos(DR.yaw)),
+    r = V(-f.z, 0, f.x),
+    k = (10 + Math.max(0, DR.p.y - world.height(DR.p.x, DR.p.z)) * 0.8) * dt;
+  DR.yaw -= I.rx * 1.9 * dt;
+  DR.pit = cl(DR.pit + I.ry * 1.3 * dt, -1.45, 0.7);
+  DR.p.addScaledVector(f, I.ly * k).addScaledVector(r, I.lx * k);
+  DR.p.y += ((I.rb || I.kup ? 1 : 0) - (I.lb || I.kdn ? 1 : 0)) * k * 0.7;
+  const lim = world.hd - 45;
+  DR.p.x = cl(DR.p.x, -lim, lim);
+  DR.p.z = cl(DR.p.z, -lim, lim);
+  const g = world.height(DR.p.x, DR.p.z) + 1;
+  if (DR.p.y < g) DR.p.y = g;
+  cam.position.copy(DR.p);
+  cam.up.set(0, 1, 0);
+  const d = V(Math.sin(DR.yaw) * Math.cos(DR.pit), Math.sin(DR.pit), Math.cos(DR.yaw) * Math.cos(DR.pit));
+  cam.lookAt(DR.p.clone().add(d));
+  cam.fov = 62;
+  cam.updateProjectionMatrix();
+  const q = DR.p.clone();
+  for (let i = 0; i < 160; i++) {
+    q.addScaledVector(d, 0.6);
+    if (q.y < world.height(q.x, q.z)) break;
+  }
+  DR.t = q;
+  ring.position.set(q.x, world.height(q.x, q.z) + 0.06, q.z);
+  ring.rotation.y = DR.yaw;
+  const e = I.e;
+  if (e.a || e.x) mark(q.x, q.z, DR.yaw, e.a);
+  if (e.y) {
+    DR.obj = (DR.obj + 1) % OBJ.length;
+    objUI();
+  }
+  if (e.rt || e.hold) putObj();
+  if (e.lt || e.b) undoObj();
+  if (e.up || e.start) drone(false);
+}
+function mark(x, z, yaw, go) {
+  Object.assign(SP, { x, z, yaw, n: "Session marker" });
+  note(go ? "Spawn set" : "Session marker set");
+  snd.ping(1);
+  if (go) {
+    drone(false);
+    spawn();
+    warm();
+  }
+}
+function placeAt(o, x, z, a) {
+  world.placed.push({ ...o, x: +x.toFixed(2), z: +z.toFixed(2), a: +a.toFixed(3) });
+  store.set("ob." + S.place, world.placed);
+  world.addObj(world.placed[world.placed.length - 1]);
+  world.buildFeatures();
+  snd.ping(2);
+  sendObj();
+}
+function putObj() {
+  const q = DR.t;
+  if (q) placeAt(OBJ[DR.obj][1], q.x, q.z, DR.yaw);
+}
+function undoObj() {
+  if (!world.placed.length) return;
+  world.placed.pop();
+  store.set("ob." + S.place, world.placed);
+  world.features = [];
+  world.rails = [];
+  world.placeFeatures();
+  for (const o of world.placed) world.addObj(o);
+  world.buildFeatures();
+  snd.hit(0.3, 300);
+  sendObj();
+}
 // ---------- UI ----------
-const link=new Link('game',m=>{if(m.t=='hello'){sendMap();deckState()}if(m.t!='cmd')return;snd.init();const a=m.a,ride=()=>{if(S.state=='drone')drone(false);if(S.state=='pause'||S.state=='tweak'&&!S.tm)pause();if(S.state=='replay'){replayClose();pause()}if(S.state=='menu'&&world.H)start()};
- if(a=='reset'){const w=S.state;ride();if(w!='menu'&&S.state=='play')spawn()}
- if(a=='mark'&&S.state=='play')mark(P.pos.x,P.pos.z,Math.atan2(P.vel.x,P.vel.z));if(a=='cam')nextCam();if(a=='sky'&&world.H){applySky(m.k);if(S.state=='menu')menuUI()}if(a=='pause')pause();
- if(a=='spot'&&world.H){setSpot(m.i);ride();spawn();warm();note(SP.n)}
- if(a=='tp'&&world.H){const g=world.grad(m.x,m.z,8);ride();mark(cl(m.x,-960,960),cl(m.z,-960,960),Math.atan2(-g[0],-g[1]),1)}
- if(a=='park'&&PARKS[m.k]&&m.k!=S.place&&S.state!='load')loadPlace(m.k);
- if(a=='put'&&world.H&&OBJ[m.o]){placeAt(OBJ[m.o][1],cl(m.x,-960,960),cl(m.z,-960,960),m.r)}if(a=='undo'&&world.H)undoObj();if(a=='clear'&&world.H){world.placed.length=1;if(world.placed[0])undoObj();else world.placed.length=0}
- if(a=='speed')SP.sp=cl(SP.sp+m.d,0,110);if(a=='stance')SP.sw=!SP.sw;
- if(a=='preset'){PN=m.k;preset(0)}if(a=='tw'&&TW[m.k]){K[m.k]=cl(+m.v,TW[m.k][2],TW[m.k][3]);store.set('tw5',K);store.set('mine5',{...K});PN='My setup';store.set('pn5',PN);if(S.state=='tweak')tweakUI()}
- if(a=='rep'){if(m.k=='open'){if(S.state=='play')pause();if(S.state=='pause')replayOpen()}else if(S.state=='replay'){if(m.k=='seek'){RS.t=cl(+m.v,0,rp.len);RS.play=false}else if(repDo[m.k])repDo[m.k]();if(S.state=='replay')repUI()}}
- deckState()});
-function deckState(){link.send({t:'v',v:S.state,park:S.place,parks:Object.entries(PARKS).map(([k,p])=>[k,p.n]),spots:(world.spots||[]).map(q=>q.n),sky:S.sky,skies:[['cycle','Full day'],...Object.entries(SKY).map(([k,q])=>[k,q.n])],pn:PN,pre:Object.keys(PRE),tw:Object.keys(TW).filter(k=>k!='stab').map(k=>[k,TW[k][0],TW[k][2],TW[k][3],TW[k][4],K[k]]),obj:OBJ.map(o=>o[0]),sp:SP.sp,sw:SP.sw,bd:!!sk?.bd,np:(world.placed||[]).length})}
-function sendMap(){if(!world.H)return;const n=288,h=new Array(n*n),f=new Array(n*n);for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=(i/(n-1)-.5)*world.S*.995,z=(j/(n-1)-.5)*world.S*.995;h[j*n+i]=Math.round(world.base(x,z)*4)/4;f[j*n+i]=+world.samp(world.mf,x,z).toFixed(1)}link.send({t:'map',n,h,f,S:world.S,place:PARKS[S.place].n,runs:[],lifts:world.lifts.map(l=>l.p),route:null,lake:world.lake,hw:world.hw,L:world.L,...objMap()})}
-function objMap(){return{kick:world.features.filter(f=>f.L>5).map(f=>[f.x,f.z,f.s,f.c,f.L,f.w]),rails:world.rails.map(r=>r.pts.filter((p,i,a)=>i%3==0||i==a.length-1).map(p=>[+p[0].toFixed(1),+p[2].toFixed(1)]))}}
-const sendObj=()=>{link.send({t:'obj',...objMap()});deckState()};
-function show(id){for(const e of['menu','hud','pause','tweak','load'])$(e).hidden=e!=id;if(id!='hud'){$('drone').hidden=true;ring.visible=false}$('rep').hidden=true;document.body.dataset.v=id;setTimeout(deckState,0);setTimeout(()=>{if(id!='hud')(id=='menu'?document.querySelector('.mm button'):focusables()[0])?.focus({preventScroll:true});else document.activeElement?.blur()},30)}
-const focusables=()=>[...document.querySelectorAll('.screen:not([hidden]) button,.screen:not([hidden]) a,.screen:not([hidden]) input')].filter(e=>e.offsetParent&&!e.disabled);
-function nav(e){const L=focusables();if(!L.length)return;const c=document.activeElement;if(!L.includes(c)){L[0].focus();return}if(c.dataset.c&&e.nx){look(c.dataset.c,e.nx);return}if(c.type=='range'&&e.nx){c.value=+c.value+e.nx*c.step;c.dispatchEvent(new Event('input',{bubbles:true}));return}if(e.nx||e.ny){const a=c.getBoundingClientRect(),ax=a.x+a.width/2,ay=a.y+a.height/2;let b=null,bs=1e9;for(const o of L){if(o==c)continue;const r=o.getBoundingClientRect(),dx=r.x+r.width/2-ax,dy=r.y+r.height/2-ay,al=dx*e.nx+dy*(e.nx?0:e.ny),ac=Math.abs(e.nx?dy:dx);if(al<=4)continue;const s=al+ac*2.4;if(s<bs){bs=s;b=o}}if(b){b.focus();b.scrollIntoView({block:'nearest',inline:'nearest'})}}if(e.a&&input.kind=='pad')c.click()}
-const btn=(k,v,on,t)=>`<button data-${k}="${v}" aria-pressed="${on}">${t}</button>`;
-function page(p){const was=S.page;S.page=p;if(p=='cust'){demo(false);pose0();RP.copy(P.pos);warm()}else if(!DM.on||was=='cust')demo(true);for(const e of document.querySelectorAll('#menu [data-pg]'))e.hidden=e.dataset.pg!=p;$('go').hidden=p!='park';document.querySelector('.foot').hidden=p!='main';$('dem').hidden=p=='cust';document.body.dataset.pg=p;const f=document.querySelector(`#menu [data-pg="${p}"] button`);setTimeout(()=>(document.querySelector(`#menu [data-pg="${p}"] [aria-pressed=true]`)||f)?.focus({preventScroll:true}),30)}
-function menuUI(){$('mpark').textContent=PARKS[S.place].n;$('dpk').textContent=PARKS[S.place].n;$('places').innerHTML=Object.entries(PARKS).map(([k,p])=>btn('p',k,k==S.place,`<img src="img/${k}.jpg" alt=""><b>${p.n}</b><span>${p.d}</span>`)).join('');$('spots').innerHTML=(world.spots||[]).map((s,i)=>btn('r',i,i==S.spot,s.n)).join('');$('skies').innerHTML=[['cycle',{n:'Full day'}],...Object.entries(SKY)].map(([k,s])=>btn('s',k,k==S.sky,s.n)).join('');$('quals').innerHTML=Object.keys(QS).map(k=>btn('q',k,k==S.q,k[0].toUpperCase()+k.slice(1))).join('');custUI()}
-const hx=i=>'#'+COL[i].toString(16).padStart(6,'0'),CR=[['gear','Ride'],['top','Top'],['tc','Top colour'],['ac','Second colour'],['pants','Pants'],['pc','Pants colour'],['head','Head'],['hc','Head colour'],['eye','Eyewear'],['skis','Graphic']];
-function custUI(){$('fits').innerHTML=FITS.map((f,i)=>`<button data-f="${i}"><u style="background:${hx(f.tc)}"></u><u style="background:${hx(f.pc)}"></u>${f.n}</button>`).join('');$('cust').innerHTML=CR.map(([k,n])=>`<button class="row" data-c="${k}"><span>${n}</span><i data-step="-1">‹</i><b>${PARTS[k]?PARTS[k][S.look[k]]:`<em style="background:${hx(S.look[k])}"></em>`}</b><i data-step="1">›</i></button>`).join('')}
-function look(k,d){const n=PARTS[k]?PARTS[k].length:COL.length;S.look[k]=(S.look[k]+d+n)%n;store.set('look',S.look);sk.setFit(S.look);custUI();document.querySelector(`[data-c=${k}]`)?.focus()}
-let TO='General';function tweakUI(){$('pn').textContent=PN;$('tws').innerHTML=TS.map(([n,ks])=>`<button class="sec" data-o="${n}" aria-expanded="${n==TO}">${n}</button>`+(n==TO?ks.map(k=>{const[l,,a,b,s]=TW[k];return`<label for="t_${k}"><span>${l}: <output id="o_${k}"></output></span><input type="range" id="t_${k}" data-t="${k}" min="${a}" max="${b}" step="${s}" value="${K[k]}"></label>`}).join(''):'')).join('');for(const[n,ks]of TS)if(n==TO)ks.forEach(twOut)}const twOut=k=>{$('o_'+k).textContent=k=='stab'?(K[k]?'On':'Off'):(+K[k]).toFixed(k=='grav'?1:2)};
-function preset(d){const mine=store.get('mine5',null),L=[...Object.keys(PRE),...(mine?['My setup']:[])];PN=L[(Math.max(0,L.indexOf(PN))+d+L.length)%L.length];for(const k in TW)K[k]=TW[k][1];Object.assign(K,PN=='My setup'?mine:PRE[PN]);store.set('tw5',K);store.set('pn5',PN);tweakUI()}
-document.addEventListener('input',e=>{if(e.target.id=='rtl'){RS.t=+e.target.value;RS.play=false;repUI();return}const k=e.target.dataset?.t;if(!k)return;K[k]=+e.target.value;twOut(k);store.set('tw5',K);if(PN!='My setup'){PN='My setup';$('pn').textContent=PN}store.set('mine5',{...K})});
-function setSpot(i){S.spot=i;const s=world.spots[i];Object.assign(SP,{x:s.x,z:s.z,yaw:s.yaw,sp:s.sp,n:s.n,sw:false})}
-let boot=1;async function loadPlace(id){DM.on=false;$('load').style.backgroundImage=`linear-gradient(#0b142499,#0b1424e6),url(img/${id}.jpg)`;S.state='load';S.place=id;store.set('park',id);show('load');$('ln').textContent=PARKS[id].n;const bar=f=>{$('lb').style.transform=`scaleX(${f})`};bar(.05);await new Promise(r=>setTimeout(r,30));world.placed=store.get('ob.'+id,[]);try{await world.load(id,structuredClone(PARKS[id]),bar)}catch(e){$('ln').textContent='Could not load this park. Check the connection, then reload.';console.error(e);return}bakeInit();bar(.8);await new Promise(r=>setTimeout(r,20));if(id=='nightshift')DC.h=21.5;else if(DC.h>19.5)DC.h=8.5;applySky(qp.get('sky')||PARKS[id].time);setSpot(0);toMenu(boot?'main':'park');boot=0;sendMap()}
-function pose0(){spawn();P.vel.set(0,0,0);const g=world.grad(P.pos.x,P.pos.z,4);P.yaw=Math.atan2(-g[0],-g[1])+1.45;P.rot.copy(yawQ(V(-g[0]*.12,1,-g[1]*.12).normalize(),P.yaw))}
-function toMenu(pg='main'){S.state='menu';DM.on=false;S.page='';rag.on=false;pose0();RP.copy(P.pos);warm();menuUI();show('menu');page(pg)}
-function start(){DM.on=false;rp.clear();$('fade').className='';hat(0);spawn();warm();S.state='play';G.time=0;G.maxv=0;show('hud');note(PARKS[S.place].n,SP.n);snd.music(true);sendMap()}
-function pause(){if(S.state=='play'||S.state=='drone'){S.state='pause';spdUI();show('pause')}else if(S.state=='tweak'&&S.tm){S.tm=0;toMenu()}else if(/pause|tweak/.test(S.state)){S.state='play';show('hud');cs.init=1}}
-function spdUI(){$('pspd').textContent=SP.sp+' km/h';$('pstn').textContent=SP.sw?'Switch':'Regular'}
-function tweak(){if(S.state=='tweak')return pause();if(!/play|pause/.test(S.state))return;S.state='tweak';tweakUI();show('tweak')}
-function nextCam(){S.cam=(S.cam+1)%4;store.set('cam',S.cam);cs.init=1;note(CAMS[S.cam])}function nextSky(){const k=['cycle',...Object.keys(SKY)];applySky(k[(k.indexOf(S.sky)+1)%k.length]);note(S.sky=='cycle'?'Full day':SKY[S.sky].n)}
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.k)return;snd.init();const d=b.dataset,re=(q)=>{menuUI();document.querySelector(q)?.focus()};if(d.p&&d.p!=S.place)loadPlace(d.p);else if(d.r!=null){setSpot(+d.r);re(`[data-r="${d.r}"]`)}else if(d.s){applySky(d.s);re(`[data-s=${d.s}]`)}else if(d.f){Object.assign(S.look,FITS[+d.f],{gear:S.look.gear});store.set('look',S.look);sk.setFit(S.look);custUI();document.querySelector(`[data-f="${d.f}"]`)?.focus()}else if(d.c)look(d.c,+(e.target.dataset.step||1));else if(d.o){TO=TO==d.o?'':d.o;tweakUI();document.querySelector(`[data-o="${d.o}"]`)?.focus()}else if(d.go)page(d.go);else if(d.q){store.set('q',d.q);location.reload()}else if(d.w){repDo[d.w]();if(S.state=='replay')repUI()}else if(d.g){const ev={a:d.g=='a',x:d.g=='x',y:d.g=='y',rt:d.g=='rt',b:d.g=='b',up:d.g=='up'};droneTick(0,{rx:0,ry:0,lx:0,ly:0,e:ev})}
- else({go:start,resume:pause,pause,tweak,menu(){toMenu()},reset(){spawn();pause()},cam:nextCam,sky:nextSky,drone(){if(S.state=='pause')pause();if(S.state=='play')drone(true)},slow(){SP.sp=cl(SP.sp-4,0,110);spdUI()},fast(){SP.sp=cl(SP.sp+4,0,110);spdUI()},stance(){SP.sw=!SP.sw;spdUI()},replay:replayOpen,mark(){mark(P.pos.x,P.pos.z,Math.atan2(P.vel.x,P.vel.z));if(S.state=='pause')pause()},twreset(){PN='Realistic';preset(0)},pprev(){preset(-1)},pnext(){preset(1)},tweakm(){DM.on=false;$('fade').className='';spawn();P.vel.set(0,0,0);pose0();RP.copy(P.pos);warm();S.state='tweak';S.tm=1;tweakUI();show('tweak')},ride(){const n=world.nearLift(P.pos)},ov(){S.ov=!S.ov;store.set('ov2',S.ov)},mus(){S.mus=snd.mus=!S.mus;store.set('mus',S.mus);if(!S.mus)snd.music(false);b.textContent=S.mus?'Music on':'Music off'},snd(){S.snd=snd.on=!snd.on;store.set('snd',S.snd);b.textContent=S.snd?'Sound on':'Sound off'},deck(){if(Native&&Native.toggleDeck)Native.toggleDeck();else window.open('deck.html','falldeck','width=720,height=620')},help(){$('help').hidden=!$('help').hidden},full(){const x=document.documentElement;document.fullscreenElement?document.exitFullscreen():x.requestFullscreen?.({navigationUI:'hide'}).then(()=>screen.orientation?.lock?.('landscape').catch(()=>{})).catch(()=>{})}})[d.a]?.()});
-$('lift').addEventListener('pointerdown',()=>{input.kind='touch';input.t.x=1});let lastF=null;document.addEventListener('focusin',e=>{if(e.target!=lastF&&/BUTTON|INPUT/.test(e.target.tagName)){lastF=e.target;snd.ui(0)}});document.addEventListener('click',e=>{if(e.target.closest('button:not([data-k])'))snd.ui(1)});if(Native)setTimeout(()=>snd.init(),300);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.state=='play')pause()});if(matchMedia('(display-mode: standalone)').matches||navigator.standalone||Native)$('inst').hidden=true;if(!document.documentElement.requestFullscreen||Native)$('fullb').hidden=true;$('sndb').textContent=S.snd?'Sound on':'Sound off';$('musb').textContent=S.mus?'Music on':'Music off';
+const link = new Link("game", (m) => {
+  if (m.t == "hello") {
+    sendMap();
+    deckState();
+  }
+  if (m.t != "cmd") return;
+  snd.init();
+  const a = m.a,
+    ride = () => {
+      if (S.state == "drone") drone(false);
+      if (S.state == "pause" || (S.state == "tweak" && !S.tm)) pause();
+      if (S.state == "replay") {
+        replayClose();
+        pause();
+      }
+      if (S.state == "menu" && world.H) start();
+    };
+  if (a == "reset") {
+    const w = S.state;
+    ride();
+    if (w != "menu" && S.state == "play") spawn();
+  }
+  if (a == "mark" && S.state == "play") mark(P.pos.x, P.pos.z, Math.atan2(P.vel.x, P.vel.z));
+  if (a == "cam") nextCam();
+  if (a == "sky" && world.H) {
+    applySky(m.k);
+    if (S.state == "menu") menuUI();
+  }
+  if (a == "pause") pause();
+  if (a == "spot" && world.H) {
+    setSpot(m.i);
+    ride();
+    spawn();
+    warm();
+    note(SP.n);
+  }
+  if (a == "tp" && world.H) {
+    const g = world.grad(m.x, m.z, 8);
+    ride();
+    mark(cl(m.x, -960, 960), cl(m.z, -960, 960), Math.atan2(-g[0], -g[1]), 1);
+  }
+  if (a == "park" && PARKS[m.k] && m.k != S.place && S.state != "load") loadPlace(m.k);
+  if (a == "put" && world.H && OBJ[m.o]) {
+    placeAt(OBJ[m.o][1], cl(m.x, -960, 960), cl(m.z, -960, 960), m.r);
+  }
+  if (a == "undo" && world.H) undoObj();
+  if (a == "clear" && world.H) {
+    world.placed.length = 1;
+    if (world.placed[0]) undoObj();
+    else world.placed.length = 0;
+  }
+  if (a == "speed") SP.sp = cl(SP.sp + m.d, 0, 110);
+  if (a == "stance") SP.sw = !SP.sw;
+  if (a == "preset") {
+    PN = m.k;
+    preset(0);
+  }
+  if (a == "tw" && TW[m.k]) {
+    K[m.k] = cl(+m.v, TW[m.k][2], TW[m.k][3]);
+    store.set("tw5", K);
+    store.set("mine5", { ...K });
+    PN = "My setup";
+    store.set("pn5", PN);
+    if (S.state == "tweak") tweakUI();
+  }
+  if (a == "rep") {
+    if (m.k == "open") {
+      if (S.state == "play") pause();
+      if (S.state == "pause") replayOpen();
+    } else if (S.state == "replay") {
+      if (m.k == "seek") {
+        RS.t = cl(+m.v, 0, rp.len);
+        RS.play = false;
+      } else if (repDo[m.k]) repDo[m.k]();
+      if (S.state == "replay") repUI();
+    }
+  }
+  deckState();
+});
+function deckState() {
+  link.send({
+    t: "v",
+    v: S.state,
+    park: S.place,
+    parks: Object.entries(PARKS).map(([k, p]) => [k, p.n]),
+    spots: (world.spots || []).map((q) => q.n),
+    sky: S.sky,
+    skies: [["cycle", "Full day"], ...Object.entries(SKY).map(([k, q]) => [k, q.n])],
+    pn: PN,
+    pre: Object.keys(PRE),
+    tw: Object.keys(TW)
+      .filter((k) => k != "stab")
+      .map((k) => [k, TW[k][0], TW[k][2], TW[k][3], TW[k][4], K[k]]),
+    obj: OBJ.map((o) => o[0]),
+    sp: SP.sp,
+    sw: SP.sw,
+    bd: !!sk?.bd,
+    np: (world.placed || []).length,
+  });
+}
+function sendMap() {
+  if (!world.H) return;
+  const n = 288,
+    h = new Array(n * n),
+    f = new Array(n * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1) - 0.5) * world.S * 0.995,
+        z = (j / (n - 1) - 0.5) * world.S * 0.995;
+      h[j * n + i] = Math.round(world.base(x, z) * 4) / 4;
+      f[j * n + i] = +world.samp(world.mf, x, z).toFixed(1);
+    }
+  link.send({
+    t: "map",
+    n,
+    h,
+    f,
+    S: world.S,
+    place: PARKS[S.place].n,
+    runs: [],
+    lifts: world.lifts.map((l) => l.p),
+    route: null,
+    lake: world.lake,
+    hw: world.hw,
+    L: world.L,
+    ...objMap(),
+  });
+}
+function objMap() {
+  return {
+    kick: world.features.filter((f) => f.L > 5).map((f) => [f.x, f.z, f.s, f.c, f.L, f.w]),
+    rails: world.rails.map((r) =>
+      r.pts.filter((p, i, a) => i % 3 == 0 || i == a.length - 1).map((p) => [+p[0].toFixed(1), +p[2].toFixed(1)]),
+    ),
+  };
+}
+const sendObj = () => {
+  link.send({ t: "obj", ...objMap() });
+  deckState();
+};
+function show(id) {
+  for (const e of ["menu", "hud", "pause", "tweak", "load"]) $(e).hidden = e != id;
+  if (id != "hud") {
+    $("drone").hidden = true;
+    ring.visible = false;
+  }
+  $("rep").hidden = true;
+  document.body.dataset.v = id;
+  setTimeout(deckState, 0);
+  setTimeout(() => {
+    if (id != "hud") (id == "menu" ? document.querySelector(".mm button") : focusables()[0])?.focus({ preventScroll: true });
+    else document.activeElement?.blur();
+  }, 30);
+}
+const focusables = () =>
+  [...document.querySelectorAll(".screen:not([hidden]) button,.screen:not([hidden]) a,.screen:not([hidden]) input")].filter(
+    (e) => e.offsetParent && !e.disabled,
+  );
+function nav(e) {
+  const L = focusables();
+  if (!L.length) return;
+  const c = document.activeElement;
+  if (!L.includes(c)) {
+    L[0].focus();
+    return;
+  }
+  if (c.dataset.c && e.nx) {
+    look(c.dataset.c, e.nx);
+    return;
+  }
+  if (c.type == "range" && e.nx) {
+    c.value = +c.value + e.nx * c.step;
+    c.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+  if (e.nx || e.ny) {
+    const a = c.getBoundingClientRect(),
+      ax = a.x + a.width / 2,
+      ay = a.y + a.height / 2;
+    let b = null,
+      bs = 1e9;
+    for (const o of L) {
+      if (o == c) continue;
+      const r = o.getBoundingClientRect(),
+        dx = r.x + r.width / 2 - ax,
+        dy = r.y + r.height / 2 - ay,
+        al = dx * e.nx + dy * (e.nx ? 0 : e.ny),
+        ac = Math.abs(e.nx ? dy : dx);
+      if (al <= 4) continue;
+      const s = al + ac * 2.4;
+      if (s < bs) {
+        bs = s;
+        b = o;
+      }
+    }
+    if (b) {
+      b.focus();
+      b.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }
+  if (e.a && input.kind == "pad") c.click();
+}
+const btn = (k, v, on, t) => `<button data-${k}="${v}" aria-pressed="${on}">${t}</button>`;
+function page(p) {
+  const was = S.page;
+  S.page = p;
+  if (p == "cust") {
+    demo(false);
+    pose0();
+    RP.copy(P.pos);
+    warm();
+  } else if (!DM.on || was == "cust") demo(true);
+  for (const e of document.querySelectorAll("#menu [data-pg]")) e.hidden = e.dataset.pg != p;
+  $("go").hidden = p != "park";
+  document.querySelector(".foot").hidden = p != "main";
+  $("dem").hidden = p == "cust";
+  document.body.dataset.pg = p;
+  const f = document.querySelector(`#menu [data-pg="${p}"] button`);
+  setTimeout(
+    () => (document.querySelector(`#menu [data-pg="${p}"] [aria-pressed=true]`) || f)?.focus({ preventScroll: true }),
+    30,
+  );
+}
+function menuUI() {
+  $("mpark").textContent = PARKS[S.place].n;
+  $("dpk").textContent = PARKS[S.place].n;
+  $("places").innerHTML = Object.entries(PARKS)
+    .map(([k, p]) => btn("p", k, k == S.place, `<img src="img/${k}.jpg" alt=""><b>${p.n}</b><span>${p.d}</span>`))
+    .join("");
+  $("spots").innerHTML = (world.spots || []).map((s, i) => btn("r", i, i == S.spot, s.n)).join("");
+  $("skies").innerHTML = [["cycle", { n: "Full day" }], ...Object.entries(SKY)]
+    .map(([k, s]) => btn("s", k, k == S.sky, s.n))
+    .join("");
+  $("quals").innerHTML = Object.keys(QS)
+    .map((k) => btn("q", k, k == S.q, k[0].toUpperCase() + k.slice(1)))
+    .join("");
+  custUI();
+}
+const hx = (i) => "#" + COL[i].toString(16).padStart(6, "0"),
+  CR = [
+    ["gear", "Ride"],
+    ["top", "Top"],
+    ["tc", "Top colour"],
+    ["ac", "Second colour"],
+    ["pants", "Pants"],
+    ["pc", "Pants colour"],
+    ["head", "Head"],
+    ["hc", "Head colour"],
+    ["eye", "Eyewear"],
+    ["skis", "Graphic"],
+  ];
+function custUI() {
+  $("fits").innerHTML = FITS.map(
+    (f, i) => `<button data-f="${i}"><u style="background:${hx(f.tc)}"></u><u style="background:${hx(f.pc)}"></u>${f.n}</button>`,
+  ).join("");
+  $("cust").innerHTML = CR.map(
+    ([k, n]) =>
+      `<button class="row" data-c="${k}"><span>${n}</span><i data-step="-1">‹</i><b>${PARTS[k] ? PARTS[k][S.look[k]] : `<em style="background:${hx(S.look[k])}"></em>`}</b><i data-step="1">›</i></button>`,
+  ).join("");
+}
+function look(k, d) {
+  const n = PARTS[k] ? PARTS[k].length : COL.length;
+  S.look[k] = (S.look[k] + d + n) % n;
+  store.set("look", S.look);
+  sk.setFit(S.look);
+  custUI();
+  document.querySelector(`[data-c=${k}]`)?.focus();
+}
+let TO = "General";
+function tweakUI() {
+  $("pn").textContent = PN;
+  $("tws").innerHTML = TS.map(
+    ([n, ks]) =>
+      `<button class="sec" data-o="${n}" aria-expanded="${n == TO}">${n}</button>` +
+      (n == TO
+        ? ks
+            .map((k) => {
+              const [l, , a, b, s] = TW[k];
+              return `<label for="t_${k}"><span>${l}: <output id="o_${k}"></output></span><input type="range" id="t_${k}" data-t="${k}" min="${a}" max="${b}" step="${s}" value="${K[k]}"></label>`;
+            })
+            .join("")
+        : ""),
+  ).join("");
+  for (const [n, ks] of TS) if (n == TO) ks.forEach(twOut);
+}
+const twOut = (k) => {
+  $("o_" + k).textContent = k == "stab" ? (K[k] ? "On" : "Off") : (+K[k]).toFixed(k == "grav" ? 1 : 2);
+};
+function preset(d) {
+  const mine = store.get("mine5", null),
+    L = [...Object.keys(PRE), ...(mine ? ["My setup"] : [])];
+  PN = L[(Math.max(0, L.indexOf(PN)) + d + L.length) % L.length];
+  for (const k in TW) K[k] = TW[k][1];
+  Object.assign(K, PN == "My setup" ? mine : PRE[PN]);
+  store.set("tw5", K);
+  store.set("pn5", PN);
+  tweakUI();
+}
+document.addEventListener("input", (e) => {
+  if (e.target.id == "rtl") {
+    RS.t = +e.target.value;
+    RS.play = false;
+    repUI();
+    return;
+  }
+  const k = e.target.dataset?.t;
+  if (!k) return;
+  K[k] = +e.target.value;
+  twOut(k);
+  store.set("tw5", K);
+  if (PN != "My setup") {
+    PN = "My setup";
+    $("pn").textContent = PN;
+  }
+  store.set("mine5", { ...K });
+});
+function setSpot(i) {
+  S.spot = i;
+  const s = world.spots[i];
+  Object.assign(SP, { x: s.x, z: s.z, yaw: s.yaw, sp: s.sp, n: s.n, sw: false });
+}
+let boot = 1;
+async function loadPlace(id) {
+  DM.on = false;
+  $("load").style.backgroundImage = `linear-gradient(#0b142499,#0b1424e6),url(img/${id}.jpg)`;
+  S.state = "load";
+  S.place = id;
+  store.set("park", id);
+  show("load");
+  $("ln").textContent = PARKS[id].n;
+  const bar = (f) => {
+    $("lb").style.transform = `scaleX(${f})`;
+  };
+  bar(0.05);
+  await new Promise((r) => setTimeout(r, 30));
+  world.placed = store.get("ob." + id, []);
+  try {
+    await world.load(id, structuredClone(PARKS[id]), bar);
+  } catch (e) {
+    $("ln").textContent = "Could not load this park. Check the connection, then reload.";
+    console.error(e);
+    return;
+  }
+  bakeInit();
+  bar(0.8);
+  await new Promise((r) => setTimeout(r, 20));
+  if (id == "nightshift") DC.h = 21.5;
+  else if (DC.h > 19.5) DC.h = 8.5;
+  applySky(qp.get("sky") || PARKS[id].time);
+  setSpot(0);
+  toMenu(boot ? "main" : "park");
+  boot = 0;
+  sendMap();
+}
+function pose0() {
+  spawn();
+  P.vel.set(0, 0, 0);
+  const g = world.grad(P.pos.x, P.pos.z, 4);
+  P.yaw = Math.atan2(-g[0], -g[1]) + 1.45;
+  P.rot.copy(yawQ(V(-g[0] * 0.12, 1, -g[1] * 0.12).normalize(), P.yaw));
+}
+function toMenu(pg = "main") {
+  S.state = "menu";
+  DM.on = false;
+  S.page = "";
+  rag.on = false;
+  pose0();
+  RP.copy(P.pos);
+  warm();
+  menuUI();
+  show("menu");
+  page(pg);
+}
+function start() {
+  DM.on = false;
+  rp.clear();
+  $("fade").className = "";
+  hat(0);
+  spawn();
+  warm();
+  S.state = "play";
+  G.time = 0;
+  G.maxv = 0;
+  show("hud");
+  note(PARKS[S.place].n, SP.n);
+  snd.music(true);
+  sendMap();
+}
+function pause() {
+  if (S.state == "play" || S.state == "drone") {
+    S.state = "pause";
+    spdUI();
+    show("pause");
+  } else if (S.state == "tweak" && S.tm) {
+    S.tm = 0;
+    toMenu();
+  } else if (/pause|tweak/.test(S.state)) {
+    S.state = "play";
+    show("hud");
+    cs.init = 1;
+  }
+}
+function spdUI() {
+  $("pspd").textContent = SP.sp + " km/h";
+  $("pstn").textContent = SP.sw ? "Switch" : "Regular";
+}
+function tweak() {
+  if (S.state == "tweak") return pause();
+  if (!/play|pause/.test(S.state)) return;
+  S.state = "tweak";
+  tweakUI();
+  show("tweak");
+}
+function nextCam() {
+  S.cam = (S.cam + 1) % 4;
+  store.set("cam", S.cam);
+  cs.init = 1;
+  note(CAMS[S.cam]);
+}
+function nextSky() {
+  const k = ["cycle", ...Object.keys(SKY)];
+  applySky(k[(k.indexOf(S.sky) + 1) % k.length]);
+  note(S.sky == "cycle" ? "Full day" : SKY[S.sky].n);
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.dataset.k) return;
+  snd.init();
+  const d = b.dataset,
+    re = (q) => {
+      menuUI();
+      document.querySelector(q)?.focus();
+    };
+  if (d.p && d.p != S.place) loadPlace(d.p);
+  else if (d.r != null) {
+    setSpot(+d.r);
+    re(`[data-r="${d.r}"]`);
+  } else if (d.s) {
+    applySky(d.s);
+    re(`[data-s=${d.s}]`);
+  } else if (d.f) {
+    Object.assign(S.look, FITS[+d.f], { gear: S.look.gear });
+    store.set("look", S.look);
+    sk.setFit(S.look);
+    custUI();
+    document.querySelector(`[data-f="${d.f}"]`)?.focus();
+  } else if (d.c) look(d.c, +(e.target.dataset.step || 1));
+  else if (d.o) {
+    TO = TO == d.o ? "" : d.o;
+    tweakUI();
+    document.querySelector(`[data-o="${d.o}"]`)?.focus();
+  } else if (d.go) page(d.go);
+  else if (d.q) {
+    store.set("q", d.q);
+    location.reload();
+  } else if (d.w) {
+    repDo[d.w]();
+    if (S.state == "replay") repUI();
+  } else if (d.g) {
+    const ev = { a: d.g == "a", x: d.g == "x", y: d.g == "y", rt: d.g == "rt", b: d.g == "b", up: d.g == "up" };
+    droneTick(0, { rx: 0, ry: 0, lx: 0, ly: 0, e: ev });
+  } else
+    ({
+      go: start,
+      resume: pause,
+      pause,
+      tweak,
+      menu() {
+        toMenu();
+      },
+      reset() {
+        spawn();
+        pause();
+      },
+      cam: nextCam,
+      sky: nextSky,
+      drone() {
+        if (S.state == "pause") pause();
+        if (S.state == "play") drone(true);
+      },
+      slow() {
+        SP.sp = cl(SP.sp - 4, 0, 110);
+        spdUI();
+      },
+      fast() {
+        SP.sp = cl(SP.sp + 4, 0, 110);
+        spdUI();
+      },
+      stance() {
+        SP.sw = !SP.sw;
+        spdUI();
+      },
+      replay: replayOpen,
+      mark() {
+        mark(P.pos.x, P.pos.z, Math.atan2(P.vel.x, P.vel.z));
+        if (S.state == "pause") pause();
+      },
+      twreset() {
+        PN = "Realistic";
+        preset(0);
+      },
+      pprev() {
+        preset(-1);
+      },
+      pnext() {
+        preset(1);
+      },
+      tweakm() {
+        DM.on = false;
+        $("fade").className = "";
+        spawn();
+        P.vel.set(0, 0, 0);
+        pose0();
+        RP.copy(P.pos);
+        warm();
+        S.state = "tweak";
+        S.tm = 1;
+        tweakUI();
+        show("tweak");
+      },
+      ride() {
+        const n = world.nearLift(P.pos);
+      },
+      ov() {
+        S.ov = !S.ov;
+        store.set("ov2", S.ov);
+      },
+      mus() {
+        S.mus = snd.mus = !S.mus;
+        store.set("mus", S.mus);
+        if (!S.mus) snd.music(false);
+        b.textContent = S.mus ? "Music on" : "Music off";
+      },
+      snd() {
+        S.snd = snd.on = !snd.on;
+        store.set("snd", S.snd);
+        b.textContent = S.snd ? "Sound on" : "Sound off";
+      },
+      deck() {
+        if (Native && Native.toggleDeck) Native.toggleDeck();
+        else window.open("deck.html", "falldeck", "width=720,height=620");
+      },
+      help() {
+        $("help").hidden = !$("help").hidden;
+      },
+      full() {
+        const x = document.documentElement;
+        document.fullscreenElement
+          ? document.exitFullscreen()
+          : x
+              .requestFullscreen?.({ navigationUI: "hide" })
+              .then(() => screen.orientation?.lock?.("landscape").catch(() => {}))
+              .catch(() => {});
+      },
+    })[d.a]?.();
+});
+$("lift").addEventListener("pointerdown", () => {
+  input.kind = "touch";
+  input.t.x = 1;
+});
+let lastF = null;
+document.addEventListener("focusin", (e) => {
+  if (e.target != lastF && /BUTTON|INPUT/.test(e.target.tagName)) {
+    lastF = e.target;
+    snd.ui(0);
+  }
+});
+document.addEventListener("click", (e) => {
+  if (e.target.closest("button:not([data-k])")) snd.ui(1);
+});
+if (Native) setTimeout(() => snd.init(), 300);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && S.state == "play") pause();
+});
+if (matchMedia("(display-mode: standalone)").matches || navigator.standalone || Native) $("inst").hidden = true;
+if (!document.documentElement.requestFullscreen || Native) $("fullb").hidden = true;
+$("sndb").textContent = S.snd ? "Sound on" : "Sound off";
+$("musb").textContent = S.mus ? "Music on" : "Music off";
 // ---------- loop ----------
-let spT=0,tsc=1,lch=0,lnr=null,last=0,acc=0,ft=16,fc=0,hud=0,rh=0;const H=1/120;
-function frame(ms){const t=ms/1000;let dt=Math.min(.05,t-last||.016);last=t;tick(dt,t);comp.render(dt);if(S.state=='play'&&!window.__lock){ft=lerp(ft,dt*1000,.05);if(++fc>90){fc=0;const o=dyn;const lt=lp?.enabled;if(ft>20.5){if(dyn>.86)dyn-=.07;else if(lp&&lp.enabled){lp.enabled=false}else if(bloom.enabled&&ft>24)bloom.enabled=false;else if(dyn>.70)dyn-=.06}else if(ft<13.5&&dyn<1)dyn=Math.min(1,dyn+.05);if(o!=dyn)resize();if(lt&&!lp.enabled)ft=16}}requestAnimationFrame(frame)}
-const Z={lx:0,ly:0,rx:0,ry:0,lt:0,rt:0,lb:0,rb:0,hold:0};
-function tick(dt,t){U.uTime.value=t;cycleTick(dt);inp=input.read();if(window.__inp)inp={...inp,...Z,...window.__inp,e:{...inp.e,...window.__inp.e}};const e=inp.e;if(e.f1){S.ov=!S.ov;store.set('ov2',S.ov)}if(e.f4)tweak();
- if(S.state=='play'){if(e.start)pause();else if(e.up)drone(true);if(e.r3)nextCam();if((lch=(lch||0)-dt)<0){lch=.25;lnr=P.st=='ground'&&P.vel.length()<9?world.nearLift(P.pos):null;$('lift').hidden=!lnr;$('lift').textContent=input.kind=='key'?'Press 2 to ride the lift':input.kind=='touch'?'Tap here to ride the lift':'Press X to ride the lift'}if(input.t.x){e.x=1;input.t.x=0}if(e.x&&lnr&&P.st=='ground'){P.st='lift';P.lift=lnr;P.lt=0;$('lift').hidden=true;lnr=null;G.butT=0;note(P.lift.tb?'On the T-bar':'On the chairlift','Pop to get off')}if(e.left||e.right){SP.sp=cl(SP.sp+(e.right?2:-2),0,110);spT=3}if(e.down){SP.sw=!SP.sw;spT=3;note(SP.sw?'Switch':'Regular')}
-  // hold to respawn at the session marker
-  if(inp.resp){rh+=dt;if(rh>.28&&rh<9){rh=9;spawn();world.update(cam.position,20)}}else rh=0;
-  {const tg=P.st=='crash'&&P.slo>0&&P.slo<1.5?.34:1;if(P.slo)P.slo+=dt;tsc=lerp(tsc,tg,damp(tg<1?30:4,dt))}acc+=dt*K.slow*tsc;while(acc>=H&&S.state=='play'){step(H);inp.e={...inp.e,hold:0,lt:0,rt:0,a:0};acc-=H}RP.lerpVectors(P.prev,P.pos,acc/H);if(P.pos.distanceTo(P.prev)>3)RP.copy(P.pos);const sp=P.vel.length(),d2=dt*K.slow*tsc;G.time+=dt;G.maxv=Math.max(G.maxv,sp);if(P.st=='air'&&G.air>.4){lbT=0;label(airName())}else if(P.st=='rail'){lbT=0;label(railName())}else if(lbT>0&&(lbT-=dt)<=0)label('');animate(d2,t);effects(d2);camera(dt,t);rp.rec(d2,{p:RP.toArray(),v:P.vel.toArray(),st:P.st,sl:P.slip+(P.stop||0)*8,tr:$('trick').className?$('trick').textContent:''});snd.upd(sp,P.st=='ground',P.slip*.12+(P.stop||0)*.8,P.st=='rail');snd.flow=.35+cl(sp/30)*.5;if((hud-=dt)<0){hud=.05;hudUpd(sp)}}
- else if(S.state=='replay')replayTick(dt,t);
- else if(S.state=='drone'){droneTick(dt,inp);snd.upd(0,0,0,0);animate(dt,t);if((hud-=dt)<0){hud=.1;hudUpd(0)}}
- else{if(S.state!='load'&&S.state!='boot'){if(/pause|tweak/.test(S.state)&&(e.start||e.b))pause();else if(S.state=='menu'&&e.b&&S.page!='main')page('main');else nav(e)}snd.upd(0,0,0,0);if(S.state=='menu'){if(DM.on)demoTick(dt,t);else{P.wy=0;animate(dt,t);menuCam(t,dt);spray.update(dt)}if(snd.c&&!snd.play&&S.mus)snd.music(true);snd.flow=.12}}
- if(S.state!='menu'&&cam.view)cam.clearViewOffset();if(world.H){lights();const foc=S.state=='menu'?RP:S.state=='drone'?(DR.t||P.pos):RP;world.update(cam.position);U.uNear.value=Q.nr;U.uRid.value.copy(foc);const L=U.uSun.value,q=SR*2/Q.sh,yw=S.state=='drone'?DR.yaw:S.state=='menu'&&DM.on?0:cs.yaw,c=foc.clone().addScaledVector(V(Math.sin(yw),0,Math.cos(yw)),S.state=='drone'?0:14);sun.target.position.set(Math.round(c.x/q/4)*q*4,Math.round(c.y/q/4)*q*4,Math.round(c.z/q/4)*q*4);sun.position.copy(sun.target.position).addScaledVector(L,200);const cc=foc.clone().addScaledVector(V(Math.sin(yw),0,Math.cos(yw)),95);if(s2at.distanceTo(cc)>16){s2at.copy(cc);sun2.target.position.copy(cc);sun2.position.copy(cc).addScaledVector(L,550);sun2.shadow.needsUpdate=true}}
- snowp.material.uniforms.uC.value.copy(cam.position);cam.updateMatrixWorld();const sv=cam.position.clone().addScaledVector(U.uSun.value,1e4).project(cam),fc2=V(0,0,-1).applyQuaternion(cam.quaternion).dot(U.uSun.value);fin.uniforms.uSunP.value.set(sv.x*.5+.5,sv.y*.5+.5,fc2>0?cl(fc2*2):0);fin.uniforms.uT.value=t%10;fin.uniforms.uSp.value=S.state=='play'?cl((P.vel.length()-13)/22):0;if(nT>0&&(nT-=dt)<=0)$('note').className=''}
+let spT = 0,
+  tsc = 1,
+  lch = 0,
+  lnr = null,
+  last = 0,
+  acc = 0,
+  ft = 16,
+  fc = 0,
+  hud = 0,
+  rh = 0;
+const H = 1 / 120;
+function frame(ms) {
+  const t = ms / 1000;
+  let dt = Math.min(0.05, t - last || 0.016);
+  last = t;
+  tick(dt, t);
+  comp.render(dt);
+  if (S.state == "play" && !window.__lock) {
+    ft = lerp(ft, dt * 1000, 0.05);
+    if (++fc > 90) {
+      fc = 0;
+      const o = dyn;
+      const lt = lp?.enabled;
+      if (ft > 20.5) {
+        if (dyn > 0.86) dyn -= 0.07;
+        else if (lp && lp.enabled) {
+          lp.enabled = false;
+        } else if (bloom.enabled && ft > 24) bloom.enabled = false;
+        else if (dyn > 0.7) dyn -= 0.06;
+      } else if (ft < 13.5 && dyn < 1) dyn = Math.min(1, dyn + 0.05);
+      if (o != dyn) resize();
+      if (lt && !lp.enabled) ft = 16;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+const Z = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, lb: 0, rb: 0, hold: 0 };
+function tick(dt, t) {
+  U.uTime.value = t;
+  cycleTick(dt);
+  inp = input.read();
+  if (window.__inp) inp = { ...inp, ...Z, ...window.__inp, e: { ...inp.e, ...window.__inp.e } };
+  const e = inp.e;
+  if (e.f1) {
+    S.ov = !S.ov;
+    store.set("ov2", S.ov);
+  }
+  if (e.f4) tweak();
+  if (S.state == "play") {
+    if (e.start) pause();
+    else if (e.up) drone(true);
+    if (e.r3) nextCam();
+    if ((lch = (lch || 0) - dt) < 0) {
+      lch = 0.25;
+      lnr = P.st == "ground" && P.vel.length() < 9 ? world.nearLift(P.pos) : null;
+      $("lift").hidden = !lnr;
+      $("lift").textContent =
+        input.kind == "key"
+          ? "Press 2 to ride the lift"
+          : input.kind == "touch"
+            ? "Tap here to ride the lift"
+            : "Press X to ride the lift";
+    }
+    if (input.t.x) {
+      e.x = 1;
+      input.t.x = 0;
+    }
+    if (e.x && lnr && P.st == "ground") {
+      P.st = "lift";
+      P.lift = lnr;
+      P.lt = 0;
+      $("lift").hidden = true;
+      lnr = null;
+      G.butT = 0;
+      note(P.lift.tb ? "On the T-bar" : "On the chairlift", "Pop to get off");
+    }
+    if (e.left || e.right) {
+      SP.sp = cl(SP.sp + (e.right ? 2 : -2), 0, 110);
+      spT = 3;
+    }
+    if (e.down) {
+      SP.sw = !SP.sw;
+      spT = 3;
+      note(SP.sw ? "Switch" : "Regular");
+    }
+    // hold to respawn at the session marker
+    if (inp.resp) {
+      rh += dt;
+      if (rh > 0.28 && rh < 9) {
+        rh = 9;
+        spawn();
+        world.update(cam.position, 20);
+      }
+    } else rh = 0;
+    {
+      const tg = P.st == "crash" && P.slo > 0 && P.slo < 1.5 ? 0.34 : 1;
+      if (P.slo) P.slo += dt;
+      tsc = lerp(tsc, tg, damp(tg < 1 ? 30 : 4, dt));
+    }
+    acc += dt * K.slow * tsc;
+    while (acc >= H && S.state == "play") {
+      step(H);
+      inp.e = { ...inp.e, hold: 0, lt: 0, rt: 0, a: 0 };
+      acc -= H;
+    }
+    RP.lerpVectors(P.prev, P.pos, acc / H);
+    if (P.pos.distanceTo(P.prev) > 3) RP.copy(P.pos);
+    const sp = P.vel.length(),
+      d2 = dt * K.slow * tsc;
+    G.time += dt;
+    G.maxv = Math.max(G.maxv, sp);
+    if (P.st == "air" && G.air > 0.4) {
+      lbT = 0;
+      label(airName());
+    } else if (P.st == "rail") {
+      lbT = 0;
+      label(railName());
+    } else if (lbT > 0 && (lbT -= dt) <= 0) label("");
+    animate(d2, t);
+    effects(d2);
+    camera(dt, t);
+    rp.rec(d2, {
+      p: RP.toArray(),
+      v: P.vel.toArray(),
+      st: P.st,
+      sl: P.slip + (P.stop || 0) * 8,
+      tr: $("trick").className ? $("trick").textContent : "",
+    });
+    snd.upd(sp, P.st == "ground", P.slip * 0.12 + (P.stop || 0) * 0.8, P.st == "rail");
+    snd.flow = 0.35 + cl(sp / 30) * 0.5;
+    if ((hud -= dt) < 0) {
+      hud = 0.05;
+      hudUpd(sp);
+    }
+  } else if (S.state == "replay") replayTick(dt, t);
+  else if (S.state == "drone") {
+    droneTick(dt, inp);
+    snd.upd(0, 0, 0, 0);
+    animate(dt, t);
+    if ((hud -= dt) < 0) {
+      hud = 0.1;
+      hudUpd(0);
+    }
+  } else {
+    if (S.state != "load" && S.state != "boot") {
+      if (/pause|tweak/.test(S.state) && (e.start || e.b)) pause();
+      else if (S.state == "menu" && e.b && S.page != "main") page("main");
+      else nav(e);
+    }
+    snd.upd(0, 0, 0, 0);
+    if (S.state == "menu") {
+      if (DM.on) demoTick(dt, t);
+      else {
+        P.wy = 0;
+        animate(dt, t);
+        menuCam(t, dt);
+        spray.update(dt);
+      }
+      if (snd.c && !snd.play && S.mus) snd.music(true);
+      snd.flow = 0.12;
+    }
+  }
+  if (S.state != "menu" && cam.view) cam.clearViewOffset();
+  if (world.H) {
+    lights();
+    const foc = S.state == "menu" ? RP : S.state == "drone" ? DR.t || P.pos : RP;
+    world.update(cam.position);
+    U.uNear.value = Q.nr;
+    U.uRid.value.copy(foc);
+    const L = U.uSun.value,
+      q = (SR * 2) / Q.sh,
+      yw = S.state == "drone" ? DR.yaw : S.state == "menu" && DM.on ? 0 : cs.yaw,
+      c = foc.clone().addScaledVector(V(Math.sin(yw), 0, Math.cos(yw)), S.state == "drone" ? 0 : 14);
+    sun.target.position.set(Math.round(c.x / q / 4) * q * 4, Math.round(c.y / q / 4) * q * 4, Math.round(c.z / q / 4) * q * 4);
+    sun.position.copy(sun.target.position).addScaledVector(L, 200);
+    const cc = foc.clone().addScaledVector(V(Math.sin(yw), 0, Math.cos(yw)), 95);
+    if (s2at.distanceTo(cc) > 16) {
+      s2at.copy(cc);
+      sun2.target.position.copy(cc);
+      sun2.position.copy(cc).addScaledVector(L, 550);
+      sun2.shadow.needsUpdate = true;
+    }
+  }
+  snowp.material.uniforms.uC.value.copy(cam.position);
+  cam.updateMatrixWorld();
+  const sv = cam.position.clone().addScaledVector(U.uSun.value, 1e4).project(cam),
+    fc2 = V(0, 0, -1).applyQuaternion(cam.quaternion).dot(U.uSun.value);
+  fin.uniforms.uSunP.value.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5, fc2 > 0 ? cl(fc2 * 2) : 0);
+  fin.uniforms.uT.value = t % 10;
+  fin.uniforms.uSp.value = S.state == "play" ? cl((P.vel.length() - 13) / 22) : 0;
+  if (nT > 0 && (nT -= dt) <= 0) $("note").className = "";
+}
 // handhelds with built-in controls never show touch buttons
-let pdT=0,pdV=false;function PADDED(){const n=performance.now();if(n-pdT>1500||!pdT){pdT=n;try{pdV=!!(Native&&Native.hasPad&&Native.hasPad())||[...(navigator.getGamepads?.()||[])].some(g=>g&&g.connected)}catch{}}return pdV}
-function hudUpd(sp){$('sp').className=G.time<5||S.state=='drone'||(spT-=.05)>0?'':'dim';$('kmh').textContent=Math.round(sp*3.6);$('sn').textContent=SP.n;$('sst').textContent=SP.sw?'Switch':'Regular';$('ssp').textContent=SP.sp+' km/h';const I=inp,ov=$('ov');ov.hidden=!S.ov;if(S.ov){$('ol').style.transform=`translate(${I.lx*13}px,${-I.ly*13}px)`;$('or').style.transform=`translate(${I.rx*13}px,${-I.ry*13}px)`;$('olt').className=I.lt>.1||I.tl||I.hold?'on':'';$('ort').className=I.rt>.1||I.tr||I.hold?'on':'';$('olg').className=I.lb?'on':'';$('org').className=I.rb?'on':''}$('touch').hidden=!(input.kind=='touch'&&!PADDED()||mob&&input.kind=='key'&&!PADDED());$('dbt').hidden=(input.kind!='touch'||PADDED())&&!(mob&&input.kind=='key'&&!PADDED());
- link.send({t:'s',x:P.pos.x,z:P.pos.z,y:Math.atan2(P.vel.x,P.vel.z),al:P.pos.y,sp:sp*3.6,st:P.st,tm:G.time,mx:G.maxv*3.6,mk:[SP.x,SP.z],sw:SP.sw,ss:SP.sp,ti:+(P.tilt||0).toFixed(2),bf:+(P.bf||0).toFixed(2),bx:+(P.bx||0).toFixed(2),n:+((P.st=='air'?0:P.N||0)/9.8).toFixed(1),im:+(P.imb||0).toFixed(2),air:P.st=='air'?+G.air.toFixed(1):0,ht:P.st=='air'?+(P.pos.y-world.height(P.pos.x,P.pos.z)).toFixed(1):0,rot:P.st=='air'?Math.round(Math.abs(G.nf&&Math.abs(G.spin)>1.4?G.tot:G.spin)*57.3):0,lo:+(P.low||0).toFixed(2),gr:Math.round(Math.atan(Math.hypot(...world.grad(P.pos.x,P.pos.z,6)))*57.3)})}
-window.__g={ttl:()=>ttl,RS,get rp(){return rp},replayOpen,repDo,DC,mixSky,DM,demo,hat,rag,crash,getUp,look,page,TW,P,G,S,Q,K,SP,DR,world,cam,cs,step,tick,comp,start,spawn,setSpot,applySky,R,loadPlace,resize,snd,scene,warm,drone,airName};
-if('serviceWorker'in navigator&&location.protocol=='https:'&&!Native)navigator.serviceWorker.register('sw.js').catch(()=>{});
-Promise.all([loadTex(),loadRider(),document.fonts?.load?.('850 40px Fam')]).catch(e=>console.error(e)).then(()=>{sk=new Skier(S.look);rp=new Replay(sk);scene.add(sk.root);window.__g.sk=sk;return loadPlace(qp.get('place')&&PARKS[qp.get('place')]?qp.get('place'):S.place)}).then(()=>requestAnimationFrame(frame));
+let pdT = 0,
+  pdV = false;
+function PADDED() {
+  const n = performance.now();
+  if (n - pdT > 1500 || !pdT) {
+    pdT = n;
+    try {
+      pdV =
+        !!(Native && Native.hasPad && Native.hasPad()) || [...(navigator.getGamepads?.() || [])].some((g) => g && g.connected);
+    } catch {}
+  }
+  return pdV;
+}
+function hudUpd(sp) {
+  $("sp").className = G.time < 5 || S.state == "drone" || (spT -= 0.05) > 0 ? "" : "dim";
+  $("kmh").textContent = Math.round(sp * 3.6);
+  $("sn").textContent = SP.n;
+  $("sst").textContent = SP.sw ? "Switch" : "Regular";
+  $("ssp").textContent = SP.sp + " km/h";
+  const I = inp,
+    ov = $("ov");
+  ov.hidden = !S.ov;
+  if (S.ov) {
+    $("ol").style.transform = `translate(${I.lx * 13}px,${-I.ly * 13}px)`;
+    $("or").style.transform = `translate(${I.rx * 13}px,${-I.ry * 13}px)`;
+    $("olt").className = I.lt > 0.1 || I.tl || I.hold ? "on" : "";
+    $("ort").className = I.rt > 0.1 || I.tr || I.hold ? "on" : "";
+    $("olg").className = I.lb ? "on" : "";
+    $("org").className = I.rb ? "on" : "";
+  }
+  $("touch").hidden = !((input.kind == "touch" && !PADDED()) || (mob && input.kind == "key" && !PADDED()));
+  $("dbt").hidden = (input.kind != "touch" || PADDED()) && !(mob && input.kind == "key" && !PADDED());
+  link.send({
+    t: "s",
+    x: P.pos.x,
+    z: P.pos.z,
+    y: Math.atan2(P.vel.x, P.vel.z),
+    al: P.pos.y,
+    sp: sp * 3.6,
+    st: P.st,
+    tm: G.time,
+    mx: G.maxv * 3.6,
+    mk: [SP.x, SP.z],
+    sw: SP.sw,
+    ss: SP.sp,
+    ti: +(P.tilt || 0).toFixed(2),
+    bf: +(P.bf || 0).toFixed(2),
+    bx: +(P.bx || 0).toFixed(2),
+    n: +((P.st == "air" ? 0 : P.N || 0) / 9.8).toFixed(1),
+    im: +(P.imb || 0).toFixed(2),
+    air: P.st == "air" ? +G.air.toFixed(1) : 0,
+    ht: P.st == "air" ? +(P.pos.y - world.height(P.pos.x, P.pos.z)).toFixed(1) : 0,
+    rot: P.st == "air" ? Math.round(Math.abs(G.nf && Math.abs(G.spin) > 1.4 ? G.tot : G.spin) * 57.3) : 0,
+    lo: +(P.low || 0).toFixed(2),
+    gr: Math.round(Math.atan(Math.hypot(...world.grad(P.pos.x, P.pos.z, 6))) * 57.3),
+  });
+}
+window.__g = {
+  ttl: () => ttl,
+  RS,
+  get rp() {
+    return rp;
+  },
+  replayOpen,
+  repDo,
+  DC,
+  mixSky,
+  DM,
+  demo,
+  hat,
+  rag,
+  crash,
+  getUp,
+  look,
+  page,
+  TW,
+  P,
+  G,
+  S,
+  Q,
+  K,
+  SP,
+  DR,
+  world,
+  cam,
+  cs,
+  step,
+  tick,
+  comp,
+  start,
+  spawn,
+  setSpot,
+  applySky,
+  R,
+  loadPlace,
+  resize,
+  snd,
+  scene,
+  warm,
+  drone,
+  airName,
+};
+if ("serviceWorker" in navigator && location.protocol == "https:" && !Native)
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+Promise.all([loadTex(), loadRider(), document.fonts?.load?.("850 40px Fam")])
+  .catch((e) => console.error(e))
+  .then(() => {
+    sk = new Skier(S.look);
+    rp = new Replay(sk);
+    scene.add(sk.root);
+    window.__g.sk = sk;
+    return loadPlace(qp.get("place") && PARKS[qp.get("place")] ? qp.get("place") : S.place);
+  })
+  .then(() => requestAnimationFrame(frame));
