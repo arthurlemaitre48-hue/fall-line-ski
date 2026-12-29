@@ -6,9 +6,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 const F = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../src/parks.js");
 const LINES = [
-  { n: "big", start: "Big line", tuck: 0.7, xs: [-18, 5, -14, 12] , zs: [-330, -190, -36, 205], k: 1.02 },
-  { n: "medium", start: "Medium line", tuck: 0, xs: [-70, -77, -62, -70, -56], zs: [-370, -286, -203, -28, 180], k: 1.06 },
-  { n: "small", start: "Small line", tuck: 0, xs: [-112, -111, -93], zs: [-385, -276, -146], k: 1.1 },
+  { n: "big", start: "Big line", tuck: 0.7, xs: [-18, 5, -14, 12] , zs: [-330, -190, -36, 205], k: 1.02, m: 7 },
+  { n: "medium", start: "Medium line", tuck: 0, xs: [-70, -77, -62, -70, -56], zs: [-370, -286, -203, -28, 180], k: 1.06, m: 4.5 },
+  { n: "small", start: "Small line", tuck: 0, xs: [-112, -111, -93], zs: [-385, -276, -146], k: 1.1, m: 4 },
 ];
 const range = (v, th, T, drop) => { const g = 10.8, a = (th * Math.PI) / 180, s = v * Math.sin(a), t = (s + Math.sqrt(s * s + 2 * g * drop)) / g; return v * Math.cos(a) * t; };
 for (let it = 0; it < +(process.argv[2] || 1); it++) {
@@ -35,10 +35,11 @@ for (let it = 0; it < +(process.argv[2] || 1); it++) {
       if (!q) continue;
       const v = Math.max(7, Math.min(20, e.v + (q[0] - e.v) * 0.8));
       let T = 6;
-      while (range(v, e.th, T, 0.22 + 0.06 * T) > T * L.k + 0.4 && T < 30) T += 0.25;
+      if (q[2]) T = Math.max(6, Math.min(30, Math.round((e.T + 0.4 * (q[2] - L.m - e.T)) * 4) / 4));
+      else while (range(v, e.th, T, 0.22 + 0.06 * T) > T * L.k + 0.4 && T < 30) T += 0.25;
       const re = new RegExp(`(K\\(${e.x}, ${e.z}, [-\\d.]+, \\{ )v: [\\d.]+(, th: [\\d.]+, )T: [\\d.]+(, ld: [\\d.]+, )Ld: [\\d.]+`);
       if (!re.test(src)) console.log("no match", e.x, e.z);
-      src = src.replace(re, `$1v: ${v.toFixed(1)}$2T: ${T}$3Ld: ${Math.round(12 + T * 1.25)}`);
+      src = src.replace(re, `$1v: ${v.toFixed(1)}$2T: ${T}$3Ld: ${Math.round(12 + T * (L.n == "big" ? 1.7 : 1.3))}`);
     }
   }
   writeFileSync(F, src);

@@ -47,9 +47,9 @@ class Hand {
     };
   }
 }
-const M = { x: -70, z: -425, sp: 46, lip: -370 },
+const M = { x: -70, z: -425, sp: 52, lip: -370 },
   S = { x: -112, z: -425, sp: 36, lip: -385 },
-  XL = { x: -18, z: -432, sp: 78, lip: -330 };
+  XL = { x: -18, z: -432, sp: 84, lip: -330 };
 export const TASKS = {
   "straight air S": { j: S, k: "air", turn: 0 },
   "straight air M": { j: M, k: "air", turn: 0 },
