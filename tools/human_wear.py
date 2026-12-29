@@ -108,18 +108,26 @@ def leg_axis(y):
 
 
 
-def trim(v, f, y):
-    """cut the rim that turns inwards at a hem, so the edge can hang free"""
-    fn = nrm(fnormal(vP[v], f))
-    m = vP[v][f][:, :, 1].mean(1)
-    bad = (m < y) & (fn[:, 1] < -0.45)
+def trim(v, f, y, cx=0.0):
+    """drop the lining that turns inwards at a hem, so the edge can hang free"""
+    fn, c = nrm(fnormal(vP[v], f)), vP[v][f].mean(1)
+    d = np.c_[c[:, 0] - np.sign(c[:, 0]) * cx, c[:, 2]]
+    bad = (c[:, 1] < y) & ((fn[:, [0, 2]] * nrm(d)).sum(1) < 0.35)
     k = np.unique(f[~bad])
     r = np.full(len(v), -1)
     r[k] = np.arange(len(k))
     return v[k], r[f[~bad]]
 
 
-v, f = trim(*take(["jeans"]), 0.10)
+def cut(v, f):
+    f = f[vU[v][f][:, :, 1].mean(1) > 0.5795]
+    k = np.unique(f)
+    r = np.full(len(v), -1)
+    r[k] = np.arange(len(k))
+    return v[k], r[f]
+
+
+v, f = cut(*take(["jeans"]))
 fl0 = f
 p, u, w = vP[v], vU[v], vW[v]
 for _ in range(2):
@@ -130,11 +138,15 @@ uw = pull(u, pid)
 sL, sR = set(pid[np.unique(f[u[f[:, 0], 0] > 0.5])]), set(pid[np.unique(f[u[f[:, 0], 0] < 0.5])])
 crotch = o[list(sL & sR)][:, 1].min()
 print("crotch", crotch, "hem", o[:, 1].min(), "top", o[:, 1].max(), len(o), len(f))
+# level the hem: the photographed jeans ride up over the instep
+lv = 0.030 + (uw[:, 1] - 0.585) * 2.75
+kk = ss(0.36, 0.16, o[:, 1])
+o[:, 1] = o[:, 1] * (1 - kk) + lv * kk
 s = np.where(o[:, 0] < 0, -1.0, 1.0)
 ax, az = leg_axis(o[:, 1])
 leg = 1 - ss(crotch - 0.06, crotch + 0.07, o[:, 1])
 mx = o[:, 0] * s
-k = 1.60 + 0.10 * ss(0.5, 0.1, o[:, 1])
+k = 1.66 + 0.16 * ss(0.62, 0.25, o[:, 1])
 lx, lz = ax + (mx - ax) * k, az + (o[:, 2] - az) * k
 wst = ss(0.93, 0.84, o[:, 1])
 bx, bz = mx * (1.05 + 0.20 * wst), o[:, 2] * (1.05 + 0.22 * wst)
@@ -142,14 +154,17 @@ x0 = np.c_[bx * (1 - leg) + lx * leg, o[:, 1], bz * (1 - leg) + lz * leg]
 # low crotch: the middle of the seat hangs down
 low = np.exp(-((mx / 0.075) ** 2)) * ss(0.93, crotch, o[:, 1]) * ss(crotch - 0.25, crotch, o[:, 1])
 pat = x0.copy()
-dn = np.maximum(crotch + 0.02 - o[:, 1], 0)
-pat[:, 1] -= dn * 0.10 + low * 0.085
+ys = np.linspace(0, 1, 500)
+st = (ys < crotch + 0.02) * (0.06 + 0.16 * np.exp(-(((ys - 0.50) / 0.07) ** 2)) + 0.62 * ss(0.34, 0.20, ys))
+ex = np.cumsum(st[::-1])[::-1] * (ys[1] - ys[0])
+print("spare trouser length", ex[0])
+pat[:, 1] -= np.interp(o[:, 1], ys, ex) + low * 0.085
 top, hem = crotch + 0.02, o[:, 1].min()
 x0[:, 1] = np.where(o[:, 1] < top, top - (top - o[:, 1]) * (top - 0.085) / (top - hem), o[:, 1]) - low * 0.075
 Nn = pull(vnormal((x0 * np.c_[s, s * 0 + 1, s * 0 + 1])[pid], f, pid), pid)
 x0[:, 0] *= s
 pat[:, 0] *= s
-x0 += Nn * (height(uw) * 0.010 * leg)[:, None]
+x0 += Nn * (height(uw) * 0.014 * leg)[:, None]
 mir = np.c_[s, np.ones((len(o), 2))]
 
 
@@ -168,20 +183,37 @@ def hit_leg(x):
 
 
 im = np.where(o[:, 1] > 0.875, 0.0, 1.0)
-cons = springs(pid, f, pat, 0.10)
+cons = springs(pid, f, pat, 0.045)
 print("springs", len(cons), sum(len(c[0]) for c in cons))
-x = drape(x0, cons, im, V(0, -9.8, 0), hit_leg, 170, 9)
+x = drape(x0, cons, im, V(0, -9.8, 0), hit_leg, 240, 10)
 L_ = lap(pid, f)
-x = x * 0.6 + (L_ @ x) * 0.4
+x = x * 0.78 + (L_ @ x) * 0.22
 TR = x.copy()
 # weights: smooth them, let the hem ride on the boot
 wv = pull(w, pid)
 for _ in range(10):
     wv = wv * 0.4 + (L_ @ wv) * 0.6
+PM = np.zeros((2048, 2048, 4), "f4")
+fv_, ff_ = cut(*take(["jeans"]))
+for t in ff_:
+    a, q = vU[fv_][t] * V(2048, -2048) + V(0, 2048), vP[fv_][t]
+    lo, hi = np.floor(a.min(0)).astype(int) - 2, np.ceil(a.max(0)).astype(int) + 3
+    gx_, gy_ = np.meshgrid(np.arange(lo[0], hi[0]) + 0.5, np.arange(lo[1], hi[1]) + 0.5)
+    e1, e2 = a[1] - a[0], a[2] - a[0]
+    dt = e1[0] * e2[1] - e1[1] * e2[0]
+    if abs(dt) < 1e-9:
+        continue
+    b1 = ((gx_ - a[0, 0]) * e2[1] - (gy_ - a[0, 1]) * e2[0]) / dt
+    b2 = ((gy_ - a[0, 1]) * e1[0] - (gx_ - a[0, 0]) * e1[1]) / dt
+    m = (b1 > -0.02) & (b2 > -0.02) & (b1 + b2 < 1.02)
+    iy, ix = np.clip(gy_[m].astype(int), 0, 2047), np.clip(gx_[m].astype(int), 0, 2047)
+    PM[iy, ix, :3] = q[0] * (1 - b1 - b2)[m][:, None] + q[1] * b1[m][:, None] + q[2] * b2[m][:, None]
+    PM[iy, ix, 3] = 1
+np.save(os.path.join(TEXD, "trousers_pos.npy"), PM)
 OUT.append(["jeans", x[pid], vnormal(x[pid], f, pid), u, wv[pid], dict(cls=1, sway=(ss(0.75, 0.2, x[:, 1]) * 0.5)[pid], push=0.0), f, fl0])
 
 # ---------- jacket ----------
-v, f = trim(*take(["torso", "sleeve", "hood"]), 0.93)
+v, f = trim(*take(["torso", "sleeve", "hood"]), 0.935)
 fl0 = f
 p, u, w, c = vP[v], vU[v], vW[v], vc[v]
 for _ in range(2):
@@ -230,7 +262,8 @@ x0 = tor * (1 - arm)[:, None] + slv * arm[:, None]
 pat = tpat * (1 - arm)[:, None] + spat * arm[:, None]
 # hood: bigger, lower and further back, to sit behind the helmet
 hc = V(0, 1.49, -0.03)
-hx = hc + (o - hc) * V(1.16, 1.02, 1.20) + np.c_[o[:, 0] * 0, -0.030 * ss(1.50, 1.58, o[:, 1]), -0.022 * ss(0.02, -0.10, o[:, 2])]
+hx = hc + (o - hc) * V(1.24, 1.10, 1.30) + np.c_[o[:, 0] * 0, -0.036 * ss(1.50, 1.58, o[:, 1]) - 0.02 * ss(0.0, -0.12, o[:, 2]), -0.026 * ss(0.02, -0.10, o[:, 2])]
+hx += pull(vnormal(o[pid], f, pid), pid) * (height(uw) * 0.007)[:, None]
 x0 = x0 * (1 - hood)[:, None] + hx * hood[:, None]
 pat = pat * (1 - hood)[:, None] + hx * hood[:, None]
 Nn = pull(vnormal(x0[pid], f, pid), pid)
@@ -258,7 +291,7 @@ def hit_body(x):
     j = i[x[i, 1] < 0.93]
     r = np.hypot(x[j, 0], x[j, 2]) + 1e-9
     a = (np.arctan2(x[j, 0], x[j, 2]) / (2 * np.pi) + 1) % 1 * TH - 0.5
-    lim = map_coordinates(tb, [a, (x[j, 1] - 0.55) / 0.45 * TY - 0.5], order=1, mode="grid-wrap") + 0.010
+    lim = map_coordinates(tb, [a, (x[j, 1] - 0.55) / 0.45 * TY - 0.5], order=1, mode="grid-wrap") + 0.017
     k = np.maximum(lim / r, 1)
     x[j, 0] *= k
     x[j, 2] *= k
@@ -272,10 +305,10 @@ im = np.ones(len(o))
 im[(hood > 0.05) | ((o[:, 1] > 1.46) & (np.abs(o[:, 0]) < 0.12))] = 0
 im[al > l1 + l2 - 0.035] = 0
 gr = np.c_[o[:, 0] * 0, -9.8 * (1 - 0.6 * arm), o[:, 0] * 0]
-cons = springs(pid, f, pat, 0.09)
+cons = springs(pid, f, pat, 0.05)
 print("jacket", len(o), len(f), "springs", len(cons), sum(len(c[0]) for c in cons))
-x = drape(x0, cons, im, gr, hit_body, 170, 9)
-x = x * 0.65 + (L_ @ x) * 0.35
+x = drape(x0, cons, im, gr, hit_body, 200, 9)
+x = x * 0.8 + (L_ @ x) * 0.2
 JK = x.copy()
 for _ in range(12):
     wv = wv * 0.4 + (L_ @ wv) * 0.6
@@ -296,6 +329,30 @@ from scipy.spatial import cKDTree
 kd = cKDTree(o)
 _, i = kd.query(vP[v])
 OUT.append(["lace", vP[v] + (JK - o)[i] + Nn[i] * 0.004, vnormal(vP[v], f, weld(vP[v])), vU[v], wv[i], dict(cls=4, sway=sway[i], push=0.0), f, f[:0]])
+
+# ---------- neck gaiter: a soft tube that falls into two rolls ----------
+th = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+fr = 0.5 + 0.5 * np.cos(th)
+rows, wr_ = [], []
+jl = 0.012 * np.sin(th * 2 + 0.7) + 0.006 * np.sin(th * 3 + 2)
+for t, r, ro in ((0.0, 0.092, 0), (0.16, 0.090, 0.002), (0.30, 0.080, 0.010), (0.40, 0.076, 0.000), (0.52, 0.078, 0.009), (0.64, 0.071, 0.010), (0.74, 0.069, 0.000), (0.86, 0.070, 0.006), (0.95, 0.068, 0.005), (1.0, 0.063, 0.001), (0.97, 0.058, 0.0)):
+    y0 = 1.470 + 0.000 * fr
+    y1 = 1.612 - 0.030 * fr
+    y = y0 + (y1 - y0) * t + jl * np.sin(np.pi * t) * 0.8
+    rx = r + ro * (0.7 + 0.3 * np.sin(th * 2 + t * 5)) - 0.006
+    rz = rx * (1.06 + 0.12 * fr * t)
+    cz = -0.018 + (0.012 + 0.020 * fr) * t
+    rows.append(np.stack([np.sin(th) * rx, y, cz + np.cos(th) * rz], -1))
+    wr_.append(np.full(40, t))
+p = np.concatenate(rows)
+t = np.concatenate(wr_)
+f = np.array([q for i in range(len(rows) - 1) for j in range(40) for q in ((i * 40 + j, i * 40 + (j + 1) % 40, i * 40 + 40 + j), (i * 40 + (j + 1) % 40, i * 40 + 40 + (j + 1) % 40, i * 40 + 40 + j))])
+w = np.zeros((len(p), len(R)))
+w[:, RI["s2"]] = ss(0.45, 0.0, t)
+w[:, RI["hd"]] = ss(0.25, 1.0, t) * 0.8
+w[:, RI["nk"]] = 1 - w.sum(1)
+u = np.stack([0.43 + 0.05 * np.abs(((np.tile(th, len(rows)) / np.pi + 1) % 2) - 1), 0.447 + 0.02 * t], -1)
+OUT.append(["gaiter", p, vnormal(p, f, weld(p)), u, w, dict(cls=0, sway=0.0, push=0.0), f, f])
 
 # ---------- face ----------
 for k in ("face", "eye", "mouth"):

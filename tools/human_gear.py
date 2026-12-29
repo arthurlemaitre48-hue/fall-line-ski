@@ -166,7 +166,7 @@ tt = np.linspace(0, 1, 49)
 th = np.radians(66) + tt * np.radians(360 - 132)
 tc = np.where(th > np.pi, 2 * np.pi - th, th)
 yc = np.interp(tc, np.radians([66, 82, 105, 140, 180]), [1.699, 1.7125, 1.7235, 1.7230, 1.7180])
-hw = 0.0205 - 0.002 * ss(np.radians(90), np.radians(66), tc)
+hw = 0.0215 - 0.002 * ss(np.radians(90), np.radians(66), tc)
 en = ss(np.radians(84), np.radians(66), tc)
 side = np.sign(np.sin(th))
 att = np.stack([side * 0.0935, GY * np.ones_like(th), np.full_like(th, zf - GZ + 0.018)], -1)
@@ -193,6 +193,9 @@ import pickle
 
 if os.environ.get("STAGE"):
     pickle.dump((OUT + [[k, p, q, u, None, {}, f, f] for k, (p, q, u, f) in GEAR.items()], J0, GRIP, R), open(os.environ["STAGE"], "wb"))
+
+if os.environ.get("DRAPE_ONLY"):
+    sys.exit()
 
 # ---------- occlusion: every coarse triangle is a disc that hides part of the sky ----------
 eP, eA, eN = [], [], []
@@ -223,7 +226,7 @@ def cavity(p, q, f):
     pi = weld(p)
     L_, x = lap(pi, f), pull(p, pi)
     nn, c, y = pull(q, pi), 0, x
-    for k, g in ((2, 1.0), (8, 0.9)):
+    for k, g in ((2, 1.3), (8, 1.1)):
         for _ in range(k):
             y = L_ @ y
         c = c + g * ((y - x) * nn).sum(1) / 0.006
@@ -344,7 +347,8 @@ for lo in (0, 1):
         mesh(nme, *[np.concatenate(a) for a in P_])
     for k, (p, q, u, f) in GEAR.items():
         aux = np.ones((len(p), 4))
-        aux[:, 0] = occ(p, q, 0.05) if k in ("pads", "strap", "frame") else 1
+        aux[:, 0] = occ(p, q, 0.05) if k in ("pads", "frame") else 1
+        aux[:, 1] = u[:, 1]
         if lo:
             p, f, (u, aux) = cluster(p, f, u, aux, h=0.016)
             q = vnormal(p, f, weld(p))

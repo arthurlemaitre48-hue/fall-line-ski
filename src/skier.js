@@ -75,7 +75,7 @@ export const PARTS = {
   pants: ["Snow pants"],
   head: ["Helmet"],
   eye: ["Goggles"],
-  skis: ["Black", "White", "Slate", "Wood"],
+  skis: ["Black", "White", "Blue", "Slate"],
 };
 // tc jacket (13 is the original blue), pc trousers, hc helmet, ac goggle lens and strap
 export const FITS = [
@@ -85,46 +85,68 @@ export const FITS = [
   { n: "Rust", top: 0, tc: 7, ac: 12, pants: 0, pc: 1, head: 0, hc: 0, eye: 0, skis: 2 },
   { n: "Chalk", top: 0, tc: 13, ac: 3, pants: 0, pc: 3, head: 0, hc: 3, eye: 0, skis: 1 },
 ];
-function skiGeo(bd) {
-  const n = 44,
+// a twin tip: rounded nose and tail, sidecut, rocker, a crowned top, side walls with a steel edge. m = -1 mirrors the graphic
+function skiGeo(bd, m = 1) {
+  const n = 60,
     L = bd ? 1.56 : 1.78,
+    X = [-1, -0.84, -0.42, 0, 0.42, 0.84, 1],
     P = [],
-    Nn = [],
     UV = [],
-    I = [];
+    I = [],
+    S = [];
   for (let i = 0; i <= n; i++) {
-    const t = i / n,
-      z = (t - 0.47) * L,
-      e = Math.abs(t - 0.5) * 2;
-    let w = bd ? 0.124 + 0.026 * e * e : 0.053 + 0.013 * e * e;
-    w *= Math.pow(cl(Math.min(t, 1 - t) / (bd ? 0.13 : 0.075)), 0.5) * 0.96 + 0.04;
-    const tip = Math.max(0, (t - 0.84) / 0.16),
-      tl = Math.max(0, (0.16 - t) / 0.16),
-      y = 0.15 * Math.pow(tip, 1.9) + 0.145 * Math.pow(tl, 1.9) + 0.012 * (1 - e * e);
-    for (const [sx, sy] of [
-      [-1, 1],
-      [1, 1],
-      [1, -1],
-      [-1, -1],
-    ]) {
-      P.push(sx * w, y + (sy > 0 ? 0.014 : 0), z);
-      UV.push(sx * 0.5 + 0.5, sy > 0 ? t : -1);
-    }
+    const u = i / n,
+      t = u * 0.45 + (0.5 - 0.5 * Math.cos(Math.PI * u)) * 0.55,
+      e = Math.abs(t - 0.5) * 2,
+      tip = t > 0.5,
+      R = (bd ? 0.2 : tip ? 0.17 : 0.13) / L,
+      d = Math.min(t, 1 - t),
+      w0 = bd ? 0.124 + 0.026 * e * e : 0.047 + (tip ? 0.017 : 0.014) * Math.pow(Math.min(e / 0.8, 1), 2),
+      w = w0 * (d < R ? Math.pow(Math.max(0, 1 - Math.pow((R - d) / R, 2.3)), 0.5) : 1) + 0.0004,
+      up = Math.max(0, (t - 0.8) / 0.2),
+      dn = Math.max(0, (0.18 - t) / 0.18),
+      y = 0.17 * Math.pow(up, 2.05) + 0.14 * Math.pow(dn, 2.05) + 0.01 * (1 - Math.min(1, e * e * 1.6));
+    S.push({ t, z: (t - 0.47) * L, w, y, h: 0.0145 - 0.0085 * Math.pow(e, 3) });
   }
-  const o = [];
-  for (let i = 0; i < n; i++)
-    for (let f = 0; f < 4; f++) {
-      const a = i * 4 + f,
-        b = i * 4 + ((f + 1) % 4),
-        c = a + 4,
-        d = b + 4;
-      I.push(a, c, b, b, c, d);
-    }
-  let g = new T.BufferGeometry();
+  const grid = (c, f, flip) => {
+    const o = P.length / 3;
+    for (const s of S) for (let j = 0; j < c; j++) f(s, j);
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < c - 1; j++) {
+        const a = o + i * c + j,
+          b = a + 1,
+          d = a + c,
+          e = d + 1;
+        flip ? I.push(a, b, d, b, e, d) : I.push(a, d, b, b, d, e);
+      }
+  };
+  grid(7, (s, j) => {
+    const x = X[j];
+    P.push(x * s.w, s.y + s.h - (Math.abs(x) > 0.9 ? 0.003 : 0), s.z);
+    UV.push(0.26 + x * m * 0.21, s.t);
+  });
+  grid(
+    7,
+    (s, j) => {
+      const x = X[j];
+      P.push(x * s.w, s.y, s.z);
+      UV.push(0.74 + x * m * 0.21, s.t);
+    },
+    1,
+  );
+  for (const k of [1, -1])
+    grid(
+      3,
+      (s, j) => {
+        P.push(k * s.w, s.y + [s.h - 0.003, 0.0022, 0][j], s.z);
+        UV.push([0.005, 0.014, 0.028][j], s.t);
+      },
+      k < 0,
+    );
+  const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(P, 3));
   g.setAttribute("uv", new T.Float32BufferAttribute(UV, 2));
   g.setIndex(I);
-  g = g.toNonIndexed();
   g.computeVertexNormals();
   return g;
 }
@@ -196,15 +218,15 @@ export class Skier {
     this.skP = [];
     this.bdP = [];
     const cv = document.createElement("canvas");
-    cv.width = 64;
-    cv.height = 1024;
+    cv.width = 512;
+    cv.height = 2048;
     this.cv = cv;
     this.skTex = new T.CanvasTexture(cv);
     this.skTex.colorSpace = T.SRGBColorSpace;
-    this.skTex.anisotropy = 8;
+    this.skTex.anisotropy = 16;
     this.flex = { value: new T.Vector2() };
     this.fv = new T.Vector2();
-    const sk = fx(new T.MeshStandardMaterial({ map: this.skTex, roughness: 0.5 }), (s) => {
+    const sk = fx(new T.MeshStandardMaterial({ map: this.skTex, roughness: 0.42 }), (s) => {
         s.uniforms.uFx = this.flex;
         s.vertexShader = s.vertexShader
           .replace("#include <common>", "#include <common>\nuniform vec2 uFx;")
@@ -214,7 +236,7 @@ export class Skier {
           );
       }),
       bg = skiGeo(1),
-      sg = skiGeo(),
+      sg = [skiGeo(0, 1), skiGeo(0, -1)],
       boot = (this.boot = std(0x23262b, 0.34)),
       bk = std(0xc3c8cd, 0.28, 0.95),
       bk2 = pl(0xb8bdc2, 0.3, 0.9);
@@ -222,7 +244,7 @@ export class Skier {
       const g = new T.Group();
       this.root.add(g);
       const n0 = g.children.length;
-      add(g, sg, sk);
+      add(g, sg[s > 0 ? 0 : 1], sk);
       add(g, new T.BoxGeometry(0.062, 0.016, 0.34), blk2, 0, 0.026, -0.01);
       add(g, new T.CapsuleGeometry(0.019, 0.03, 6, 12).rotateZ(Math.PI / 2), this.acc2, 0, 0.052, 0.18);
       add(g, new T.BoxGeometry(0.046, 0.03, 0.06), blk2, 0, 0.04, 0.196);
@@ -275,72 +297,47 @@ export class Skier {
     h.u.cP.value.copy(c(l.pc));
     h.mat.helmet.color.copy(c(l.hc));
     h.mat.lens.color.copy(c(l.ac)).lerp(new T.Color(0xffffff), 0.12);
+    h.u.cS.value.copy(l.tc == 13 ? new T.Color(0x1d4fa8) : j);
+    h.mat.strap.color.set(l.hc == 3 ? 0x17181b : 0xdfdcd4);
     this.acc2.color.set(0x2a2d32);
+    // top sheet on the left half of the canvas, base on the right, side wall and steel edge in the first columns
     const x = this.cv.getContext("2d"),
-      W = 64,
-      HH = 1024;
-    const ln = (y, h, f) => {
-      x.fillStyle = f;
-      x.fillRect(0, y, W, h);
-    };
-    ln(0, HH, "#0c0d0f");
-    const tx = (f, y, s = 44) => {
-      x.save();
-      x.translate(47, y);
-      x.rotate(-Math.PI / 2);
-      x.font = `900 ${s}px Fam,Arial`;
-      x.fillStyle = f;
-      x.fillText("FALL LINE", 0, 0);
-      x.restore();
-    };
-    if (l.skis == 0) {
-      ln(0, 60, "#e9e7e0");
-      ln(HH - 60, 60, "#e9e7e0");
-      tx("#e9e7e0", 930);
-      x.fillStyle = "#e9e7e0";
-      x.beginPath();
-      x.moveTo(6, 190);
-      x.lineTo(26, 120);
-      x.lineTo(35, 145);
-      x.lineTo(42, 130);
-      x.lineTo(58, 190);
-      x.lineTo(47, 190);
-      x.lineTo(40, 162);
-      x.lineTo(33, 176);
-      x.lineTo(26, 152);
-      x.lineTo(16, 190);
-      x.fill();
-    } else if (l.skis == 1) {
-      x.fillStyle = "#f2f1ec";
-      for (const q of [6, 24, 42]) x.fillRect(q, 0, 10, HH);
-      ln(430, 190, "#0c0d0f");
-    } else if (l.skis == 2) {
-      const g = x.createLinearGradient(0, 0, 0, 420);
-      g.addColorStop(0, "#ffd23f");
-      g.addColorStop(0.5, "#ff5a1f");
-      g.addColorStop(1, "#0c0d0f");
-      ln(0, 420, g);
-      x.fillStyle = "#0c0d0f";
-      for (let i = 0; i < 7; i++) {
+      H = 2048,
+      [top, blk, lin, bs, bb] = [
+        ["#141518", "#e6e3da", "#1d4fa8", "#e6e3da", "#141518"],
+        ["#e9e7e0", "#17181b", "#8d9298", "#17181b", "#e9e7e0"],
+        ["#1b4796", "#e6e3da", "#101114", "#101114", "#1b4796"],
+        ["#4b5058", "#16171a", "#d98a3a", "#16171a", "#4b5058"],
+      ][l.skis] || ["#141518", "#e6e3da", "#1d4fa8", "#e6e3da", "#141518"],
+      para = (c, x0, x1, y0, y1, sl) => {
+        x.fillStyle = c;
         x.beginPath();
-        x.moveTo(i * 11 - 6, 430);
-        x.quadraticCurveTo(i * 11 + 3, 250, i * 11 + 1 + (i % 2) * 4, 120 + (i % 3) * 50);
-        x.quadraticCurveTo(i * 11 + 7, 270, i * 11 + 9, 430);
+        x.moveTo(x0, y0 + sl);
+        x.lineTo(x1, y0 - sl);
+        x.lineTo(x1, y1 - sl);
+        x.lineTo(x0, y1 + sl);
         x.fill();
-      }
-      tx("#ff5a1f", 930);
-    } else {
-      ln(0, HH, "#b98a55");
-      x.strokeStyle = "#7d5630";
-      x.lineWidth = 1.4;
-      for (let i = 0; i < 13; i++) {
-        x.beginPath();
-        x.moveTo(i * 5.4, 0);
-        x.bezierCurveTo(i * 5.4 + 9, 300, i * 5.4 - 9, 640, i * 5.4 + 3, HH);
-        x.stroke();
-      }
-      tx("#2a1a0e", 930);
-    }
+      };
+    x.fillStyle = top;
+    x.fillRect(0, 0, 256, H);
+    x.save();
+    x.beginPath();
+    x.rect(20, 0, 236, H);
+    x.clip();
+    para(blk, 0, 256, 150, 560, 70);
+    para(lin, 0, 256, 590, 612, 70);
+    para(lin, 0, 256, 1600, 1622, 70);
+    para(blk, 0, 256, 1650, 1790, 70);
+    x.restore();
+    x.fillStyle = bs;
+    x.fillRect(256, 0, 256, H);
+    para(bb, 256, 512, 420, 980, 120);
+    para(lin, 256, 512, 1030, 1110, 120);
+    para(bb, 256, 512, 1500, 1720, 120);
+    x.fillStyle = "#0b0b0d";
+    x.fillRect(0, 0, 8, H);
+    x.fillStyle = "#a9afb5";
+    x.fillRect(8, 0, 12, H);
     this.skTex.needsUpdate = true;
   }
   // pose: flat parameter array, damped toward target

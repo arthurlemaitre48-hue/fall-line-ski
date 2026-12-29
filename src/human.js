@@ -88,6 +88,7 @@ export class Human {
       uFl: { value: 0 },
       cJ: { value: new T.Vector4(0, 0, 0, 0) },
       cP: { value: new T.Color(0.2, 0.2, 0.2) },
+      cS: { value: new T.Color(0x1d4fa8) },
     });
     const vs = (s) => {
       Object.assign(s.uniforms, u, { uTime: U.uTime });
@@ -96,7 +97,7 @@ export class Human {
         .replace("#include <skinning_vertex>", VS_BODY);
     };
     const body = fx(
-      new T.MeshStandardMaterial({ map: TX.d, normalMap: TX.n, roughness: 0.9, side: T.DoubleSide, envMapIntensity: 0.9 }),
+      new T.MeshStandardMaterial({ map: TX.d, normalMap: TX.n, roughness: 0.9, side: T.DoubleSide, envMapIntensity: 1.2 }),
       (s) => {
         vs(s);
         s.fragmentShader = s.fragmentShader
@@ -106,7 +107,7 @@ export class Human {
             `#include <map_fragment>
 float cls=floor(vA.z*7.97+.5);{vec3 c=diffuseColor.rgb;
 if(cls<.5){float m=smoothstep(.30,.62,(c.b-c.r)/(c.b+.012));c=mix(c,cJ.rgb*c.b*4.2,m*cJ.a);}
-else if(cls<1.5)c=cP*c*2.;else if(cls<2.5)c=vec3(.020,.021,.023)*c*2.;diffuseColor.rgb=c;}`,
+else if(cls<1.5)c=cP*c*2.7;else if(cls<2.5)c=vec3(.022,.023,.025)*c*2.;diffuseColor.rgb=c;}`,
           )
           .replace(
             "#include <roughnessmap_fragment>",
@@ -138,7 +139,7 @@ else if(cls<1.5)c=cP*c*2.;else if(cls<2.5)c=vec3(.020,.021,.023)*c*2.;diffuseCol
     this.body = sm(S.G.body, body, sk.root);
     // the face hangs under the head group, so hiding the head for the first person camera hides it too
     this.face = sm(S.G.face, face, sk.head);
-    const gm = (o, sheen = ".3") =>
+    const gm = (o, sheen = ".3", ex) =>
         fx(new T.MeshStandardMaterial(o), (s) => {
           s.vertexShader = s.vertexShader
             .replace("#include <common>", "#include <common>\nattribute vec4 aux;varying vec4 vA;")
@@ -146,6 +147,7 @@ else if(cls<1.5)c=cP*c*2.;else if(cls<2.5)c=vec3(.020,.021,.023)*c*2.;diffuseCol
           s.fragmentShader = s.fragmentShader
             .replace("#include <common>", "#include <common>\nvarying vec4 vA;")
             .replace("#include <lights_fragment_end>", AO(sheen));
+          ex && ex(s);
         }),
       gear = (this.gear = new T.Group());
     sk.head.add(gear);
@@ -153,8 +155,30 @@ else if(cls<1.5)c=cP*c*2.;else if(cls<2.5)c=vec3(.020,.021,.023)*c*2.;diffuseCol
       helmet: gm({ color: 0x0e0f11, roughness: 0.52 }),
       pads: gm({ color: 0x0b0b0c, roughness: 0.86 }),
       frame: gm({ color: 0x0c0c0e, roughness: 0.42 }),
-      strap: gm({ color: 0x16181b, roughness: 0.8 }),
-      lens: gm({ color: 0xb8622a, roughness: 0.06, metalness: 1, envMapIntensity: 1.6 }, "0."),
+      strap: gm({ color: 0xdfdcd4, roughness: 0.85 }, ".3", (s) => {
+        s.uniforms.cS = u.cS;
+        s.fragmentShader = s.fragmentShader
+          .replace("#include <common>", "#include <common>\nuniform vec3 cS;")
+          .replace(
+            "#include <map_fragment>",
+            "diffuseColor.rgb=mix(diffuseColor.rgb,cS,smoothstep(.30,.33,vA.y)*smoothstep(.70,.67,vA.y));diffuseColor.rgb*=1.-.5*smoothstep(.06,.0,min(vA.y,1.-vA.y));",
+          );
+      }),
+      // mirrored lens: the lit sky and snow of the scene, a ridge line on the horizon, and the sun
+      lens: gm({ color: 0xb8622a, roughness: 0.05, metalness: 1, envMapIntensity: 1.5 }, "0.", (s) => {
+        s.fragmentShader = s.fragmentShader
+          .replace("#include <common>", "#include <common>\nuniform vec3 uSun,uSunCol;uniform sampler2D uNoise;")
+          .replace(
+            "#include <opaque_fragment>",
+            `{vec3 v=normalize(vViewPosition),r=inverseTransformDirection(reflect(-v,normal),viewMatrix);float nv=clamp(dot(normal,v),0.,1.);
+float az=atan(r.z,r.x),n=texture2D(uNoise,vec2(az*.42,.31)).x,n2=texture2D(uNoise,vec2(az*2.1,r.y*2.+.7)).y,rg=.02+.26*max(n-.33,0.)+.035*n2;
+vec3 e=outgoingLight/max(diffuseColor.rgb,vec3(.02));float m=smoothstep(rg+.012,rg-.012,r.y)*smoothstep(-.05,.0,r.y);
+e*=mix(1.,.30+.55*smoothstep(.45,.62,n2),m);e*=1.+.35*smoothstep(.0,.8,r.y);
+vec3 t=mix(diffuseColor.rgb,vec3(.62,.16,.34),smoothstep(.75,.15,nv));outgoingLight=e*(t*1.05+.10);
+float sd=max(dot(r,uSun),0.);outgoingLight+=uSunCol*(pow(sd,900.)*5.+pow(sd,24.)*.10*t);}
+#include <opaque_fragment>`,
+          );
+      }),
     };
     for (const k in this.mat) {
       const o = new T.Mesh(S.G[k], this.mat[k]);
