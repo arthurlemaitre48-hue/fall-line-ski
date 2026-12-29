@@ -36,6 +36,7 @@ import { Replay } from "./replay.js";
 import { Ragdoll } from "./ragdoll.js";
 import { Motion } from "./motion.js";
 import { PARKS } from "./parks.js";
+import { Rig, VIEWS, Film, plan, beside } from "./camera.js";
 const SKY = {
   day: {
     n: "Midday",
@@ -268,7 +269,7 @@ const S = {
   q: store.get("q", mob ? "medium" : "high"),
   look: { gear: 0, ...FITS[0], ...store.get("look", {}) },
   snd: store.get("snd", true),
-  cam: store.get("cam", 0),
+  cam: store.get("cam", 0) % VIEWS.length,
   mus: store.get("mus", true),
   ov: store.get("ov2", false),
   state: "boot",
@@ -1982,69 +1983,13 @@ function lights() {
   });
 }
 // ---------- camera ----------
-const cs = { yaw: 0, pos: V(), look: V(), init: 1, shake: 0, fov: 62 },
+const cs = { yaw: 0, pos: V(), look: V(), init: 1, shake: 0, fov: 68 },
   RP = V(),
-  CAMS = ["Follow", "Low and close", "Wide", "Rider view"];
-function camera(dt, t) {
-  const v = P.vel,
-    h = Math.hypot(v.x, v.z),
-    sp = v.length();
-  if (h > (P.st == "crash" ? 3 : 1.5) && !P.pipe)
-    cs.yaw += wrap(Math.atan2(v.x, v.z) - cs.yaw) * damp(P.st == "air" ? 1.4 : P.st == "crash" ? 0.8 : 4, dt);
-  const m = S.cam,
-    y = cs.yaw,
-    air = P.st == "air" ? Math.min(1, G.air * 1.2) : 0,
-    [D, H, L] = [
-      [4.1, 1.55, 0.92],
-      [2.9, 0.65, 0.85],
-      [8, 3.6, 1.0],
-      [0, 0, 0],
-    ][m],
-    pt = cam.aspect < 1 ? 1.35 : 1,
-    f = V(Math.sin(y), 0, Math.cos(y)),
-    tgt = RP.clone();
-  if (m == 3) {
-    sk.root.updateMatrixWorld();
-    const hp = sk.head.getWorldPosition(V()),
-      q = sk.root.quaternion;
-    hp.add(V(0, 0.17, 0.14).applyQuaternion(q));
-    cam.position.copy(hp);
-    cam.up.copy(up).applyQuaternion(q);
-    cam.lookAt(hp.clone().add(V(0, -0.22, 1).applyQuaternion(q)));
-    sk.head.visible = false;
-  } else {
-    const want = tgt.clone().addScaledVector(f, -(D + air * 0.8 + sp * 0.025) * pt);
-    want.y = tgt.y + (H + air * 0.2) * pt - cl(v.y / Math.max(h, 3), -0.75, 0.3) * D * 0.55;
-    const gh = world.height(want.x, want.z) + 0.45;
-    if (want.y < gh) want.y = gh;
-    sk.head.visible = true;
-    cam.up.set(0, 1, 0);
-    const lk = tgt
-      .clone()
-      .add(V(0, L, 0))
-      .addScaledVector(f, 1.0 + sp * 0.03);
-    if (cs.init) {
-      cs.pos.copy(want);
-      cs.look.copy(lk);
-      cs.init = 0;
-    }
-    cs.pos.x = lerp(cs.pos.x, want.x, damp(13, dt));
-    cs.pos.z = lerp(cs.pos.z, want.z, damp(13, dt));
-    cs.pos.y = lerp(cs.pos.y, want.y, damp(P.st == "air" ? 5 : 10, dt));
-    cs.look.lerp(lk, damp(18, dt));
-    const g2 = world.height(cs.pos.x, cs.pos.z) + 0.35;
-    if (cs.pos.y < g2) cs.pos.y = g2;
-    cam.position.copy(cs.pos);
-    cam.lookAt(cs.look);
-    cam.rotateZ(-(P.tilt || 0) * 0.05);
-  }
-  cs.shake *= Math.exp(-5 * dt);
-  const s = cs.shake * 0.12 + cl((sp - 22) / 40) * 0.012;
-  cam.position.x += Math.sin(t * 47) * s;
-  cam.position.y += Math.sin(t * 59) * s;
-  cs.fov = lerp(cs.fov, (m == 3 ? 84 : 62) + cl(sp / 32) * 20, damp(3, dt));
-  cam.fov = cs.fov * (cam.aspect < 1 ? 1.12 : 1);
-  cam.updateProjectionMatrix();
+  CAMS = VIEWS.map((v) => v.n),
+  rig = new Rig(cam, world, cs),
+  film = new Film(cam, world);
+function camera(dt) {
+  rig.update(dt, { P, G, ttl, inp, pos: RP, rate: K.slow * tsc, view: S.cam, portrait: cam.aspect < 1 });
 }
 const MC = { y: 0, c: 0 };
 function menuCam(t, dt) {
@@ -2189,12 +2134,37 @@ function demoNext() {
   spawn();
   Object.assign(SP, u);
   DM.t = 0;
-  DM.cam = DM.i % 3;
   DM.land = 0;
   DM.s = 1;
   cs.init = 1;
   warm();
+  // jumps and rails alternate, so each keeps its own turn through the set-ups
+  DM.q = plan(world, c, DM.i >> 1, U.uSun.value);
+  // roll the run-in before the cut: every clip opens a moment before something happens
+  const real = inp,
+    z = c.l - (c.sp / 3.6) * (DM.q.kind == "ride" ? 2.2 : 1.7);
+  for (let i = 0; i < 700 && P.pos.z < z && P.st == "ground"; i++) {
+    inp = demoInp(c);
+    step(H);
+  }
+  inp = real;
+  RP.copy(P.pos);
+  acc = 0;
+  trL.reset();
+  trR.reset();
+  cs.init = 1;
+  if (DM.q.kind != "ride") film.cut(DM.q, P.pos, P.vel);
 }
+const demoInp = (c) => ({
+  ...Z,
+  ...(P.st == "ground"
+    ? { lx: cl((P.pos.x - c.x) * 0.1 + P.vel.x * 0.16, -0.5, 0.5) }
+    : P.st == "air" && G.air > 0.25 && c.m != "flip" && c.m != "cork"
+      ? { ly: 0.35 }
+      : {}),
+  ...mv[c.m](P, c.l, c.a),
+  e: {},
+});
 function demoTick(dt, t) {
   const c = DM.c;
   if (!c) return;
@@ -2203,17 +2173,8 @@ function demoTick(dt, t) {
     air = P.st == "air" && G.air > 0.15,
     tg = P.st == "crash" ? 0.75 : air ? 0.55 : 1;
   DM.s = lerp(DM.s, tg, damp(6, dt));
-  inp = {
-    ...Z,
-    ...(P.st == "ground"
-      ? { lx: cl((P.pos.x - c.x) * 0.1 + P.vel.x * 0.16, -0.5, 0.5) }
-      : P.st == "air" && G.air > 0.25 && c.m != "flip" && c.m != "cork"
-        ? { ly: 0.35 }
-        : {}),
-    ...(DM.t > 0.1 ? mv[c.m](P, c.l, c.a) : {}),
-    e: {},
-  };
   DM.r = P.st == "air" ? (DM.r || 0) + Math.hypot(P.wx, P.wz, P.wy * 0.24) * dt * DM.s : 0;
+  inp = demoInp(c);
   acc += dt * DM.s;
   {
     const k = { land: K.land, tough: K.tough, mag: K.mag };
@@ -2232,38 +2193,14 @@ function demoTick(dt, t) {
   effects(dt * DM.s);
   inp = real;
   if (P.pos.z > c.l + 6 && (P.st == "ground" || P.st == "crash")) DM.land += dt;
-  const lim = P.st == "crash" ? 3.6 : 1.5,
+  const lim = P.st == "crash" ? 1.6 : 1.5,
     end = DM.land > lim || DM.t > 11;
   $("fade").className = end || DM.t < 0.18 ? "on" : "";
   if (DM.land > lim + 0.32 || DM.t > 11.4) demoNext();
-  const f = RP,
-    w = innerWidth > innerHeight,
-    k = w ? 1 : 1.3;
-  let q;
-  if (DM.cam == 0 || P.pos.z < c.l - 26) {
-    q = V(f.x + (DM.i % 2 ? 4.2 : -4.2) * k, f.y + 1.0, f.z + 2.6);
-    cs.pos.lerp(q, cs.init ? 1 : damp(7, dt));
-  } else if (DM.cam == 1) {
-    q = V(c.e[0], world.height(c.e[0], c.e[1]) + 1.1, c.e[1]);
-    cs.pos.lerp(q, 1);
-  } else {
-    q = V(f.x + 2.2, f.y + 2.4, f.z - 5.4 * k);
-    cs.pos.lerp(q, cs.init ? 1 : damp(5, dt));
-  }
-  cs.init = 0;
-  const g = world.height(cs.pos.x, cs.pos.z) + 0.4;
-  if (cs.pos.y < g) cs.pos.y = g;
-  cam.position.copy(cs.pos);
-  cam.up.set(0, 1, 0);
-  cs.look.lerp(f.clone().add(V(0, 0.95, 0)), damp(16, dt));
-  if (DM.t < 0.05) cs.look.copy(f);
-  cam.lookAt(cs.look);
-  const d = cam.position.distanceTo(f);
-  cam.fov = cl(2 * Math.atan((2.5 * k) / d) * 57.3, 17, 62);
-  cam.updateProjectionMatrix();
-  if (w) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.17, 0, innerWidth, innerHeight);
-  else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.2, innerWidth, innerHeight);
-  sk.head.visible = true;
+  const w = innerWidth > innerHeight;
+  if (DM.q.kind == "ride") rig.update(dt, { P, G, ttl, inp: Z, pos: RP, rate: DM.s, view: 0, portrait: !w });
+  else film.step(dt, RP, P.vel, DM.s, w);
+  beside(cam, w, 0.15);
   const n = P.st == "crash" ? "Bail" : P.st == "rail" ? railName() : G.air > 0.75 ? airName() : "";
   if (n) $("dtr").textContent = n;
 }
@@ -3040,7 +2977,7 @@ function tweak() {
   show("tweak");
 }
 function nextCam() {
-  S.cam = (S.cam + 1) % 4;
+  S.cam = (S.cam + 1) % CAMS.length;
   store.set("cam", S.cam);
   cs.init = 1;
   note(CAMS[S.cam]);
@@ -3413,7 +3350,7 @@ function tick(dt, t) {
     } else if (lbT > 0 && (lbT -= dt) <= 0) label("");
     animate(d2, t);
     effects(d2);
-    camera(dt, t);
+    camera(dt);
     rp.rec(d2, {
       p: RP.toArray(),
       v: P.vel.toArray(),
@@ -3482,7 +3419,7 @@ function tick(dt, t) {
     fc2 = V(0, 0, -1).applyQuaternion(cam.quaternion).dot(U.uSun.value);
   fin.uniforms.uSunP.value.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5, fc2 > 0 ? cl(fc2 * 2) : 0);
   fin.uniforms.uT.value = t % 10;
-  fin.uniforms.uSp.value = S.state == "play" ? cl((P.vel.length() - 13) / 22) : 0;
+  fin.uniforms.uSp.value = 0;
   if (nT > 0 && (nT -= dt) <= 0) $("note").className = "";
 }
 // handhelds with built-in controls never show touch buttons
@@ -3573,6 +3510,7 @@ window.__g = {
   world,
   cam,
   cs,
+  rig,
   step,
   tick,
   comp,
