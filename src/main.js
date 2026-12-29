@@ -1203,7 +1203,7 @@ const SKI = {
   hard: 1.55, // friction sideways on the edge on a groomed piste: the edge cuts in, so more than 1
   soft: 1.05, // the same in loose snow
   glide: 0.055, // friction along the ski
-  air: 0.0064, // 1/m, wind on a rider standing tall: settles near 57 km/h on a park run, the speed the jumps are built for
+  air: 0.0046, // 1/m, wind on a rider standing tall: settles near 67 km/h on a park run
   airLow: 0.0026, // 1/m, the same crouched: going down on the trigger is how you gain speed
   leg: 11, // 1/s, legs as a spring: they give and come back in about half a second
   damp: 0.8, // 1 = no bounce at all

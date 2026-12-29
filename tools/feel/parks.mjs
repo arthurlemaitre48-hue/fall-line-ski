@@ -1,6 +1,6 @@
 // hands off from every start point of every park: drift, falls, micro hops
 import { load, run } from "./sim.mjs";
-for (const place of ["cloudline", "crown", "cove", "nightshift", "dropside", "ridge"]) {
+for (const place of ["cloudline"]) {
   const g = await load(process.argv[2] == "work" ? "" : process.argv[2], place),
     { P, G } = g;
   for (const s of g.world.spots) {

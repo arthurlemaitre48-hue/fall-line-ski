@@ -1,7 +1,7 @@
 // Runs the real physics section of src/main.js in Node, without a browser or a renderer.
 // load(ref) takes a git ref ("" = working copy), cuts the sections between two markers, wraps them in stubs and returns the live objects.
 import { execSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -16,12 +16,12 @@ export async function load(ref = "", place = "cloudline") {
     b = src.indexOf("// ---------- animation ----------");
   const dir = `${TMP}/feel-${(ref || "work").replace(/\W/g, "_")}`;
   mkdirSync(dir, { recursive: true });
-  for (const f of ["world.js", "parks.js", "io.js"]) writeFileSync(`${dir}/${f}`, get("src/" + f));
+  for (const f of ref ? ["world.js", "parks.js", "io.js"] : readdirSync(ROOT + "/src")) if (f != "main.js") writeFileSync(`${dir}/${f}`, get("src/" + f));
   writeFileSync(
     `${dir}/entry.js`,
     `import * as T from "three";import {World,vn} from "./world.js";import {PARKS} from "./parks.js";import * as IO from "./io.js";
 const cl=(x,a=0,b=1)=>(x<a?a:x>b?b:x),lerp=(a,b,t)=>a+(b-a)*t,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),wrap=(a)=>{a=(a+Math.PI)%(2*Math.PI);return a<0?a+Math.PI:a-Math.PI},damp=(k,dt)=>1-Math.exp(-k*dt);
-const EL={},$=(i)=>(EL[i]??={className:"",textContent:"",style:{}});
+const EL={},$=(i)=>(EL[i]??={className:"",textContent:"",style:{},lastChild:{},classList:{add(){},remove(){},toggle(){}}});
 const store={get:(k,d)=>d,set(){}},nop=()=>{},Native=null,U={},S={state:"play",look:{gear:0,head:1}},PARKS_=PARKS;
 const input={read:()=>({lx:0,ly:0,rx:0,ry:0,lt:0,rt:0,lb:0,rb:0,hold:0,e:{}})},link={send(m){LOG.push(m)}},LOG=[];
 const snd={hit:nop,upd:nop},spray={emit:nop},trL={reset:nop,add:nop},trR=trL,scene={add:nop,remove:nop},cs={yaw:0,shake:0},RP=V(),navigator={};
