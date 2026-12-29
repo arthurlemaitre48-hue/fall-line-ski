@@ -34,6 +34,7 @@ const store = {
 };
 import { Replay } from "./replay.js";
 import { Ragdoll } from "./ragdoll.js";
+import { Motion } from "./motion.js";
 import { PARKS } from "./parks.js";
 const SKY = {
   day: {
@@ -1853,436 +1854,32 @@ function step(dt) {
   if (Math.abs(p.x) > lim || Math.abs(p.z) > lim) spawn();
 }
 // ---------- animation ----------
-let wasR = false;
-const SkP = Skier.P,
-  mir = (o) => {
-    const n = (a) => a && [-a[0], a[1], a[2]],
-      k = (a) => a && [-a[0], a[1], a[2], a[3], -a[4], -a[5]];
-    return {
-      ...o,
-      L: n(o.R),
-      R: n(o.L),
-      pl: n(o.pr),
-      pr: n(o.pl),
-      sl: k(o.sr),
-      sr: k(o.sl),
-      lx: -(o.lx || 0),
-      tw: -(o.tw || 0),
-      head: -(o.head || 0),
-      hx: -(o.hx || 0),
-    };
-  };
-const GP = {
-  safety: {
-    fw: 1.0,
-    lx: -0.35,
-    L: [0.27, 0.07, 0.05],
-    R: [-0.72, 1.16, -0.18],
-    sl: [0.17, 0.03, 0, -0.1, 0, 0.22],
-    sr: [-0.17, 0.03, 0, -0.1, 0, 0.22],
-  },
-  mute: {
-    fw: 1.0,
-    tw: -0.3,
-    L: [-0.05, 0.1, 0.42],
-    R: [-0.7, 1.2, -0.2],
-    sl: [0.14, 0.1, 0.1, -0.3, -0.42, 0.2],
-    sr: [-0.1, 0.03, 0, -0.1, 0.34, 0],
-  },
-  japan: {
-    fw: 0.7,
-    tw: 0.5,
-    L: [0.24, 0.1, -0.3],
-    R: [-0.7, 1.2, 0.1],
-    sl: [0.16, 0.05, 0, 0.32, -0.3, 0.4],
-    sr: [-0.16, 0.05, 0.05, 0.25, -0.3, 0.3],
-  },
-  nose: {
-    fw: 1.25,
-    hz: -0.1,
-    L: [0.15, 0.36, 0.62],
-    R: [-0.74, 1.1, -0.1],
-    sl: [0.15, 0.05, 0.1, -0.52, 0, 0],
-    sr: [-0.17, 0.05, 0.1, -0.42, 0, 0],
-  },
-  tail: {
-    fw: 0.35,
-    tw: 0.75,
-    hz: 0.12,
-    L: [0.18, 0.32, -0.6],
-    R: [-0.72, 1.2, 0.2],
-    sl: [0.17, 0.05, -0.05, 0.52, 0, 0],
-    sr: [-0.17, 0.05, -0.05, 0.38, 0, 0],
-  },
-  blunt: {
-    fw: 0.4,
-    tw: 0.7,
-    hz: 0.1,
-    L: [-0.02, 0.3, -0.58],
-    R: [-0.72, 1.2, 0.2],
-    sl: [0.1, 0.02, 0, 0.42, 0.3, 0],
-    sr: [-0.1, 0.06, 0, 0.45, -0.38, 0],
-  },
-  method: {
-    fw: 0.25,
-    lx: -0.5,
-    tw: 0.35,
-    hz: 0.05,
-    L: [0.36, 0.12, -0.1],
-    R: [-0.66, 1.45, 0.1],
-    sl: [0.26, 0.1, -0.18, 0.4, 0.15, 0.5],
-    sr: [-0.08, 0.1, -0.18, 0.4, 0.15, 0.5],
-  },
-  truck: {
-    fw: 1.3,
-    hz: -0.12,
-    L: [0.16, 0.38, 0.6],
-    R: [-0.16, 0.38, 0.6],
-    sl: [0.16, 0.05, 0.08, -0.5, 0, 0],
-    sr: [-0.16, 0.05, 0.08, -0.5, 0, 0],
-  },
-};
-// board frame: nose +z, toe edge -x, heel edge +x, front hand left
-const bs = (y, p, yaw, ro) => ({ sl: [0, y, 0, p, yaw, ro], sr: [0, y, 0, p, yaw, ro] }),
-  GPB = {
-    L: {
-      safety: { fw: 0.75, L: [0.15, 0.1, 0.06], R: [-0.35, 1.25, -0.62], ...bs(0.1, -0.05, 0, 0.25) },
-      mute: { fw: 1.15, L: [-0.15, 0.11, 0.1], R: [-0.2, 1.2, -0.7], ...bs(0.08, -0.05, 0, -0.2) },
-      japan: { fw: 0.6, tw: 0.3, L: [-0.15, 0.12, 0.14], R: [-0.2, 1.3, -0.6], ...bs(0.14, 0.25, 0.2, -0.5) },
-      nose: { fw: 0.9, L: [-0.02, 0.44, 0.56], R: [-0.3, 1.2, -0.66], ...bs(0.1, -0.5, 0, 0) },
-      tail: { fw: 0.7, tw: -0.5, L: [0.02, 0.4, -0.5], R: [-0.5, 1.2, -0.3], ...bs(0.1, 0.5, 0, 0) },
-      blunt: { fw: 1.1, L: [-0.12, 0.36, 0.44], R: [-0.3, 1.2, -0.6], ...bs(0.1, -0.42, 0, -0.15) },
-      method: { fw: -0.15, hz: 0.1, L: [0.16, 0.18, 0.1], R: [-0.62, 1.42, -0.42], ...bs(0.22, 0.12, 0.35, 0.75) },
+// the body lives in motion.js; it reads the live game through these getters
+const animate = Motion({
+  P,
+  G,
+  S,
+  K,
+  DM: {
+    get on() {
+      return DM.on;
     },
-    R: {
-      safety: { fw: 1.1, R: [-0.15, 0.1, -0.05], L: [-0.1, 1.25, 0.66], ...bs(0.08, 0.05, 0, -0.2) },
-      mute: { fw: 0.75, R: [0.15, 0.12, -0.12], L: [-0.2, 1.3, 0.62], ...bs(0.12, 0.05, 0, 0.3) },
-      japan: { fw: 0.8, R: [0.14, 0.14, 0.02], L: [-0.2, 1.2, 0.62], ...bs(0.12, 0.1, 0, 0.2) },
-      nose: { fw: 0.9, tw: 0.5, R: [-0.02, 0.42, 0.5], L: [-0.5, 1.2, 0.4], ...bs(0.1, -0.5, 0, 0) },
-      tail: { fw: 0.9, R: [-0.02, 0.44, -0.56], L: [-0.2, 1.25, 0.62], ...bs(0.1, 0.5, 0, 0) },
-      blunt: { fw: 1.1, R: [-0.13, 0.32, -0.42], L: [-0.2, 1.25, 0.6], ...bs(0.1, 0.4, 0, -0.15) },
-      method: { fw: 0.4, R: [0.16, 0.2, -0.12], L: [-0.4, 1.4, 0.5], ...bs(0.2, 0.05, -0.4, 0.6) },
-    },
-  };
-GPB.L.truck = GPB.R.truck = { fw: 1.1, L: [0.05, 0.46, 0.55], R: [-0.08, 0.46, 0.55], ...bs(0.1, -0.52, 0, 0) };
-function animate(dt, t) {
-  const sp = P.vel.length(),
-    still = S.state == "menu" && !DM.on;
-  if (P.st == "crash" && rag.on) {
-    sk.uf.value = cl(sp / 20, 0.05, 1);
-    sk.bend(cl(rag.imp * 0.03, 0, 0.3), cl(rag.imp * 0.03, 0, 0.3), dt);
-    sk.drive(rag);
-    wasR = true;
-    return;
-  }
-  let o = {};
-  const ln = P.lean * cl(sp / 11, 0.25, 1),
-    w = P.wind || 0;
-  if (still) {
-    const s = V(1, 0, 0).applyQuaternion(P.rot),
-      h = (q) => world.height(P.pos.x + s.x * q, P.pos.z + s.z * q) - P.pos.y - s.y * q,
-      a = h(0.15),
-      b = h(-0.15),
-      r = Math.atan2(a - b, 0.3);
-    o = {
-      c: 0.12,
-      fw: 0.12,
-      L: [0.36, 0.92, 0.22],
-      R: [-0.36, 0.92, 0.22],
-      pl: [0.12, -1, -0.05],
-      pr: [-0.12, -1, -0.05],
-      head: Math.sin(t * 0.5) * 0.25,
-      hx: Math.sin(t * 0.8) * 0.012,
-      sl: [0.15, a + 0.045, 0, 0, 0, r],
-      sr: [-0.15, b + 0.045, 0, 0, 0, r],
-    };
-  } else if (P.st == "ground") {
-    const c = P.crouch,
-      k = P.press,
-      T = P.tilt || 0,
-      aT = Math.abs(T),
-      vy = sp > 1.5 ? Math.atan2(P.vel.x, P.vel.z) : P.yaw,
-      o2 = wrap(vy - P.yaw),
-      df = Math.abs(o2) > Math.PI / 2 ? wrap(o2 + Math.PI) : o2,
-      sw = Math.abs(o2) > Math.PI / 2,
-      lo = P.arm == 1 ? P.low || 0 : 0;
-    // tall and loose: feet close, hips stacked, the whole body tips in and the chest stays quiet
-    o = {
-      c,
-      fw: 0.13 + Math.max(0, c) * 0.62 + aT * 0.16,
-      lx: T * 0.62,
-      hx: -T * 0.07,
-      hz: 0.02,
-      tw: cl(df, -1, 1) * 0.75 - w * 1.15,
-      head: cl(df, -1, 1) * 0.5 - T * 0.35 - w * 0.35 + (sw ? 1.5 * (P.lean > 0 ? -1 : 1) : 0),
-    };
-    if (sw) {
-      o.tw += 0.45 * (P.lean > 0 ? -1 : 1);
-    }
-    const sy = Math.sin(t * 1.7) * 0.02,
-      st = 0.092 + aT * 0.055 + Math.max(0, c) * 0.03,
-      ty = cl(Math.tan(cl(T, -0.95, 0.95)) * st, -0.2, 0.2),
-      wa = w * 0.34;
-    o.L = [0.47 + aT * 0.06, 0.86 - c * 0.22 + T * 0.2 + sy, 0.17 + wa - lo * 0.42];
-    o.R = [-0.47 - aT * 0.06, 0.86 - c * 0.22 - T * 0.2 - sy, 0.17 - wa - lo * 0.42];
-    o.L[1] -= lo * 0.1;
-    o.R[1] -= lo * 0.1;
-    o.pl = [0.3, -0.62, -0.72];
-    o.pr = [-0.3, -0.62, -0.72];
-    o.sl = [st, -ty, T * 0.1, 0, 0, 0];
-    o.sr = [-st, ty, -T * 0.1, 0, 0, 0];
-    const bp = world.height(P.pos.x, P.pos.z),
-      dy = bp - (P.by ?? bp);
-    P.by = bp;
-    P.bs = lerp(P.bs || 0, cl(dy / Math.max(dt, 0.008) / Math.max(sp, 4) + 0.25, -0.5, 0.7), damp(16, dt));
-    P.bv2 = (P.bv2 || 0) + ((P.bs * 0.32 - (P.bo || 0)) * 150 - (P.bv2 || 0) * 13) * dt;
-    P.bo = cl((P.bo || 0) + P.bv2 * dt, -0.14, 0.24);
-    o.c += P.bo + Math.sin(t * 2.1) * 0.012 + Math.sin(t * 19) * 0.05 * (P.wob || 0);
-    o.lx += Math.sin(t * 13) * 0.35 * (P.wob || 0);
-    if (P.wob > 0.1) {
-      const a = t * 15,
-        k = Math.min(1, P.wob * 2.4);
-      o.L = [0.62, 1.1 + Math.sin(a) * 0.3 * k, 0.1 + Math.cos(a) * 0.32 * k];
-      o.R = [-0.62, 1.1 + Math.sin(a + 2.4) * 0.3 * k, 0.1 + Math.cos(a + 2.4) * 0.32 * k];
-      o.tw += Math.sin(a * 0.7) * 0.25 * k;
-    }
-    if (Math.abs(k) > 0.15) {
-      o.sl = [st, 0.07 * Math.abs(k), 0, 0.27 * k, 0.05 * k, 0];
-      o.sr = [-st, 0.07 * Math.abs(k), 0, 0.27 * k, -0.05 * k, 0];
-      o.hz = k * 0.28;
-      o.fw = 0.24 + k * 0.26;
-      o.c = 0.3;
-      o.L = [0.66, 1.16, 0.02];
-      o.R = [-0.66, 1.1, 0.02];
-    }
-    {
-      const b = P.bf || 0;
-      o.fw += b * 0.42;
-      o.hz = (o.hz || 0) + b * 0.13;
-      if (Math.abs(b) > 0.3) {
-        const m = (Math.abs(b) - 0.3) * 1.3;
-        o.L = [0.6, 1.02 + m * 0.35, (b < 0 ? 0.42 : -0.3) * m + 0.1];
-        o.R = [-0.6, 1.02 + m * 0.35, (b < 0 ? 0.42 : -0.3) * m + 0.1];
-      }
-    }
-    if (P.stop > 0.2) {
-      const s = P.lean > 0 ? -1 : 1,
-        b = P.stop;
-      o.sl = [st, 0, 0.05, 0, 0, -s * 0.42 * b];
-      o.sr = [-st, 0, -0.05, 0, 0, -s * 0.42 * b];
-      o.c = 0.34;
-      o.tw = -s * 0.1;
-      o.lx = s * 0.25;
-      o.L = [0.6, 1.0, 0.22];
-      o.R = [-0.6, 1.0, 0.22];
-    }
-    if ((P.skate || 0) > 0.15) {
-      const q = Math.sin(t * 6.4),
-        k = Math.min(1, P.skate * 2);
-      o.sl[4] = 0.3 * k;
-      o.sr[4] = -0.3 * k;
-      o.sl[0] += Math.max(0, q) * 0.16 * k;
-      o.sr[0] -= Math.max(0, -q) * 0.16 * k;
-      o.sl[1] += Math.max(0, -q) * 0.09 * k;
-      o.sr[1] += Math.max(0, q) * 0.09 * k;
-      o.L[2] += q * 0.24 * k;
-      o.R[2] -= q * 0.24 * k;
-    }
-  } else if (P.st == "air") {
-    const y = P.wy || 0,
-      x = P.wx || 0,
-      tk = P.tk,
-      z = Math.min(1, Math.abs(y) / 6),
-      fr = Math.min(1, G.air * 3.2),
-      q = Math.sin(t * 5.3) * 0.06,
-      p2 = Math.cos(t * 4.1) * 0.07,
-      ys = P.sh * 0.95 + cl(-y * 0.045, -0.28, 0.28);
-    // long body, feet together, arms thrown wide and high, lazily chasing the spin
-    o = {
-      c: P.crouch,
-      fw: 0.1 + cl(x * 0.07, -0.35, 0.5) + inp.ry * 0.3 + (0.5 * (tk[0] + tk[1])) / 2,
-      tw: cl(-w * 0.55 + y * 0.1, -1, 1) - P.sh * 0.6,
-      head: cl(y * 0.13, -0.85, 0.85) - P.sh * 0.3,
-      lx: cl(y * 0.05, -0.3, 0.3),
-    };
-    o.L = [0.6 + 0.04 * fr, 1.02 + 0.38 * fr + q - (y < 0 ? 0.34 : 0) * z, 0.06 + p2 + (y > 0 ? -0.32 : 0.26) * z];
-    o.R = [-0.6 - 0.04 * fr, 1.02 + 0.38 * fr - q - (y > 0 ? 0.34 : 0) * z, 0.06 - p2 + (y > 0 ? 0.26 : -0.32) * z];
-    const pt = inp.ly * 0.3 - 0.05;
-    o.sl = [0.095, 0.3 * tk[0] * (1 - tk[1]), 0.05 * z, pt + 0.05 * z, ys + 0.05, 0];
-    o.sr = [-0.095, 0.3 * tk[1] * (1 - tk[0]), -0.05 * z, pt - 0.05 * z, ys - 0.05, 0];
-    o.pl = [0.55, -0.1, -0.8];
-    o.pr = [-0.55, -0.1, -0.8];
-    if (ttl.t < 0.32 && !G.grab) {
-      o.c = 0.1;
-      o.L[1] -= 0.22;
-      o.R[1] -= 0.22;
-    }
-    if (G.grab && sk.bd) o = { ...o, ...GPB[G.grab.s > 0 ? "L" : "R"][G.grab.g], abs: 1, c: 1.05 };
-    else if (G.grab) {
-      let g = GP[G.grab.g];
-      g = { pl: [0.3, -0.2, -1], pr: [-0.3, -0.2, -1], ...g };
-      if (G.grab.s < 0) g = mir(g);
-      o = { ...o, ...g, c: 1.12 };
-    }
-  } else if (P.st == "up") {
-    const u = P.ut,
-      F = sk.bd
-        ? [
-            [0, { c: 1.05, hy: -0.16, hz: -0.4, fw: 0.1, L: [0.34, 0.12, -0.55], R: [-0.34, 0.12, -0.55] }],
-            [0.9, { c: 1.05, hy: -0.1, hz: -0.36, fw: 0.45, L: [0.3, 0.35, 0.25], R: [-0.34, 0.1, -0.5] }],
-            [1.35, { c: 0.95, hz: -0.05, fw: 0.95, L: [0.36, 0.6, 0.4], R: [-0.36, 0.6, 0.4] }],
-            [1.8, { c: 0.25, fw: 0.3, L: [0.45, 1.0, 0.2], R: [-0.45, 1.0, 0.2] }],
-          ]
-        : [
-            [
-              0,
-              {
-                c: 1.18,
-                hy: 0.02,
-                hz: -0.1,
-                fw: 1.38,
-                hpitch: -0.9,
-                L: [0.27, 0.06, 0.62],
-                R: [-0.27, 0.06, 0.62],
-                sl: [0.15, 0.1, -0.46, 1.05, 0, 0],
-                sr: [-0.15, 0.1, -0.46, 1.05, 0, 0],
-              },
-            ],
-            [
-              0.75,
-              {
-                c: 1.1,
-                hz: -0.06,
-                fw: 1.15,
-                hpitch: -0.8,
-                L: [0.27, 0.06, 0.58],
-                R: [-0.27, 0.06, 0.58],
-                sl: [0.15, 0.1, -0.44, 1.0, 0, 0],
-                sr: [-0.15, 0.1, -0.44, 1.0, 0, 0],
-              },
-            ],
-            [
-              1.15,
-              {
-                c: 0.95,
-                hz: -0.04,
-                fw: 0.72,
-                hpitch: -0.3,
-                L: [0.2, 0.52, 0.34],
-                R: [-0.3, 0.12, 0.46],
-                sl: [0.16, 0.0, 0.16, 0, 0, 0],
-                sr: [-0.15, 0.1, -0.44, 1.0, 0, 0],
-              },
-            ],
-            [
-              1.6,
-              {
-                c: 0.52,
-                fw: 0.72,
-                L: [0.17, 0.52, 0.3],
-                R: [-0.18, 0.5, 0.3],
-                sl: [0.16, 0, 0.05, 0, 0, 0],
-                sr: [-0.16, 0, -0.08, 0, 0, 0],
-              },
-            ],
-            [
-              1.95,
-              {
-                c: 0.14,
-                fw: 0.16,
-                head: 0.25,
-                tw: -0.15,
-                L: [0.24, 0.74, 0.14],
-                R: [0.1, 1.1, 0.26],
-                sl: [0.16, 0, 0, 0, 0, 0],
-                sr: [-0.16, 0, 0, 0, 0, 0],
-              },
-            ],
-            [2.2, { c: 0.12, fw: 0.14, head: -0.1, tw: 0.1, L: [0.3, 0.82, 0.12], R: [0.04, 0.98, 0.3] }],
-            [2.5, { c: 0.26, fw: 0.36, L: [0.44, 0.95, 0.32], R: [-0.44, 0.95, 0.32] }],
-          ];
-    let i = 0;
-    while (i < F.length - 1 && u >= F[i + 1][0]) i++;
-    o = F[i][1];
-  } else if (P.st == "lift") {
-    const q = Math.sin(t * 1.3) * 0.05;
-    o = P.lift.tb
-      ? { c: 0.16, fw: 0.1, L: [0.34, 0.95, 0.16], R: [-0.34, 0.95, 0.16] }
-      : {
-          c: 0.92,
-          hz: -0.12,
-          hy: 0.06,
-          fw: 0.02,
-          head: Math.sin(t * 0.4) * 0.5,
-          L: [0.34, 0.72, 0.3],
-          R: [-0.34, 0.72, 0.3],
-          sl: [0.16, 0.02, 0.22, 0.1 + q, 0, 0],
-          sr: [-0.16, 0.02, 0.22, 0.1 - q, 0, 0],
-          pl: [0.1, -0.6, 0.6],
-          pr: [-0.1, -0.6, 0.6],
-        };
-  } else if (P.st == "rail") {
-    const b = Math.sin(t * 4.4) * 0.09 + (P.bal || 0) * Math.sin(t * 9) * 0.18 - (P.rs || 0) * 0.05,
-      k = ((P.rk % 4) + 4) % 4,
-      d = k == 1 ? -1 : k == 3 ? 1 : 0;
-    o = {
-      c: 0.24 + Math.max(0, P.arm == 1 ? P.low || 0 : 0) * 0.7 + Math.abs(P.rs || 0) * 0.02,
-      fw: 0.16,
-      lx: b * 1.0 + (P.bx || 0) * 0.75,
-      hx: -b * 0.1 - (P.bx || 0) * 0.1,
-      L: [0.7, 1.22 + b * 0.9, 0.02],
-      R: [-0.7, 1.22 - b * 0.9, 0.02],
-      sl: [0.115, 0, 0.03, 0, 0, 0],
-      sr: [-0.115, 0, -0.03, 0, 0, 0],
-      tw: d * 0.62 - w * 0.8 + (P.rs || 0) * 0.1,
-      head: d * 0.75,
-      pl: [0.6, -0.2, -0.6],
-      pr: [-0.6, -0.2, -0.6],
-    };
-  }
-  {
-    const k = P.st == "ground" ? P.press : 0,
-      ld =
-        P.st == "ground"
-          ? (P.land || 0) * 0.3 + Math.abs(P.tilt || 0) * 0.13 + cl((P.bs || 0) - 0.2) * 0.12
-          : P.st == "rail"
-            ? -0.03
-            : 0.0,
-      pp = P.arm == 1 && P.st == "ground" ? (P.low || 0) * 0.07 : 0;
-    sk.bend(
-      ld + Math.max(0, k) * 0.42 + pp - Math.max(0, -k) * 0.03,
-      ld + Math.max(0, -k) * 0.46 + (P.st == "ground" && P.arm == 1 ? (P.low || 0) * 0.05 : 0),
-      dt,
-    );
-  }
-  sk.uf.value = cl(sp / 24, 0.06, 1.2);
-  if (P.st == "ground" && P.lk > 0.05) {
-    sk.kick(-P.lk * 5.2, P.lk * 1.1);
-    P.lk = 0;
-  }
-  sk.set(SkP({ hpitch: 0, ...o }), damp(P.st == "up" ? 7 : 14, dt), dt);
-  const q = P.rot,
-    ps = RP,
-    pv = 0.92;
-  sk.root.quaternion.copy(q);
-  if (P.st == "ground")
-    sk.root.quaternion.multiply(new T.Quaternion().setFromAxisAngle(V(0, 0, 1), (P.tilt || 0) * (P.stop > 0.2 ? 0.4 : 1)));
-  if (P.st == "air") {
-    const k = 1 - Math.exp(-G.air * 5);
-    sk.root.position
-      .copy(ps)
-      .add(V(0, pv * k, 0))
-      .sub(V(0, pv * k, 0).applyQuaternion(q));
-    if (ttl.t < 0.25) sk.root.position.lerp(ps, 1 - ttl.t / 0.25);
-  } else sk.root.position.copy(ps);
-  if (P.st == "up") {
-    const S3 = (a, b) => {
-      const x = cl((P.ut - a) / (b - a));
-      return x * x * (3 - 2 * x);
-    };
-    sk.blend(S3(0, 0.65), sk.bd ? S3(0, 0.65) : S3(1.35, 1.95));
-  } else if (sk.sn) sk.sn = null;
-}
+  },
+  rag,
+  world,
+  get RP() {
+    return RP;
+  },
+  get inp() {
+    return inp;
+  },
+  get sk() {
+    return sk;
+  },
+  get ttl() {
+    return ttl;
+  },
+});
 let ta = 0;
 function effects(dt) {
   const sp = P.vel.length();
@@ -3947,6 +3544,7 @@ function hudUpd(sp) {
   });
 }
 window.__g = {
+  animate,
   ttl: () => ttl,
   RS,
   get rp() {
