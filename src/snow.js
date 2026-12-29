@@ -102,7 +102,7 @@ ${LIGHT}`,
  #endif
  vec4 n1=texture2D(uNoise,p*.0117);
  // settled and wind-packed snow
- vec3 sw=texture2D(uSW,p*.053+n1.xy*.02).xyz;vec2 b=(sw.xy-.5)*(.55+.75*n1.y);float cav=sw.z;
+ vec3 sw=texture2D(uSW,p*.053+n1.xy*.02).xyz;vec3 d3=texture2D(uSW,vec2(p.y,-p.x)*.0061+.37).xyz;vec2 dr=vec2(.5-d3.y,d3.x-.5);vec2 b=(sw.xy-.5)*(.55+.75*n1.y);float cav=sw.z;
  #ifndef FAR
  vec2 q2=vec2(p.x*.7986-p.y*.6018,p.x*.6018+p.y*.7986)*.41;vec3 so=texture2D(uSA,q2).xyz;vec2 bs=so.xy-.5;bs=vec2(bs.x*.7986+bs.y*.6018,-bs.x*.6018+bs.y*.7986);float nr=1.-smoothstep(18.,90.,ds);b+=bs*.85*nr;cav=mix(cav,cav*.45+so.z*.55,nr);
  #endif
@@ -110,7 +110,7 @@ ${LIGHT}`,
  // the groomer: 5.2 m passes along the hill, each one its own run of the machine
  float cx=(p.x+1.7*sin(p.y*.0171)+.6*sin(p.y*.049+1.3))/5.2,ci=floor(cx),hs=fract(sin(ci*91.7)*437.58);vec2 cu=vec2(cx,p.y*.0962);
  vec2 dX=dFdx(cu),dY=dFdy(cu);
- float wear=smoothstep(.50,.78,n1.y*.50+n1.x*.24+m.b*.85*piste+hs*.10);
+ float wear=smoothstep(.46,.70,n1.y*.42+d3.z*.22+n1.x*.12+m.b*.85*piste+hs*.12);
  float chop=mix(smoothstep(.50,.72,n1.x*.7+n1.y*.35)*.85,wear,piste);
  #ifdef KICK
  wear=.12;chop=0.;
@@ -118,10 +118,10 @@ ${LIGHT}`,
  #ifdef TRACK
  wear=1.;chop=0.;
  #endif
- if(piste*(1.-wear)>.02){vec3 co=textureGrad(uCo,cu+vec2(0.,hs*7.31),dX,dY).xyz;float k=piste*(1.-wear*.92);b=mix(b*(1.-.72*k),co.xy-.5,k*.62)+(co.xy-.5)*k*.42;b.x+=(hs-.5)*.055*k;cav=mix(cav,co.z,k*.75);}
+ if(piste*(1.-wear)>.02){vec3 co=textureGrad(uCo,cu+vec2(0.,hs*7.31),dX,dY).xyz;float k=piste*(1.-wear*.92);b=mix(b*(1.-.72*k),co.xy-.5,k*.62)+(co.xy-.5)*k*.42;b+=vec2(hs-.5,step(.5,hs)-.5)*.13*k;cav=mix(cav,co.z,k*.75);}
  if(chop>.02){vec2 cq=vec2(p.x*.9903+p.y*.1392,-p.x*.1392+p.y*.9903)*.151;vec3 ch=textureGrad(uSC,cq,dFdx(cq),dFdy(cq)).xyz;b=mix(b,(ch.xy-.5)*1.05+b*.35,chop);cav=mix(cav,ch.z,chop*.8);}
  #endif
- vec3 sc=vec3(.905,.925,.95)*(.80+.36*cav);float rough=.62,ice=0.;
+ b+=dr*.42;vec3 sc=vec3(.92,.935,.955)*(.74+.44*cav)*(.90+.20*d3.z);float rough=.62,ice=0.;
  #ifdef KICK
  ice=smoothstep(.35,.95,vDye>0.?0.:cav*0.+n1.y)*.0;
  #endif
@@ -138,19 +138,19 @@ ${LIGHT}`,
   #ifdef BLD
   vec2 s1=vec2(.31,.31),s2=vec2(1.3,1.3);
   #else
-  vec2 s1=vec2(.0078,.0088),s2=vec2(.043,.047);
+  vec2 s1=vec2(.0052,.0058),s2=vec2(.0219,.0243);
   #endif
-  vec2 ua=vW.zy*s1+n1.xy*.05,ub=vW.xy*s1+n1.yx*.05,va=vW.zy*s2,vb=vW.xy*s2;vec2 ax=dFdx(ua),ay=dFdy(ua),bx=dFdx(ub),by=dFdy(ub);
-  vec3 A,B;if(wx>.5){A=textureGrad(uRA,ua,ax,ay).xyz;B=textureGrad(uRB,va,ax*s2/s1,ay*s2/s1).xyz;}else{A=textureGrad(uRA,ub,bx,by).xyz;B=textureGrad(uRB,vb,bx*s2/s1,by*s2/s1).xyz;}
-  float fb=1.-smoothstep(500.,2600.,ds);vec2 t1=(A.xy-.5)*2.1,t2=(B.xy-.5)*1.5*(.35+.65*fb);
+  vec2 wp=(n1.xy-.5)*.12;float tl=(texture2D(uNoise,p*.0009).x-.5)*1.5;mat2 tR=mat2(cos(tl),sin(tl),-sin(tl),cos(tl));vec2 ua=vW.zy*s1+wp,ub=vW.xy*s1+wp,va=tR*(vW.zy*s2)+wp*1.7,vb=tR*(vW.xy*s2)+wp*1.7;vec2 ax=dFdx(ua),ay=dFdy(ua),bx=dFdx(ub),by=dFdy(ub),cx1=dFdx(va),cy1=dFdy(va),dx1=dFdx(vb),dy1=dFdy(vb);
+  vec3 A,B;if(wx>.5){A=textureGrad(uRB,ua,ax,ay).xyz;B=textureGrad(uRA,va,cx1,cy1).xyz;}else{A=textureGrad(uRB,ub,bx,by).xyz;B=textureGrad(uRA,vb,dx1,dy1).xyz;}
+  float fb=1.-smoothstep(900.,4000.,ds);B.xy=(B.xy-.5)*tR+.5;vec2 t1=(A.xy-.5)*2.,t2=(B.xy-.5)*1.7*(.35+.65*fb);
   vec3 rn=wx>.5?vec3(0.,t1.y+t2.y,t1.x+t2.x):vec3(t1.x+t2.x,t1.y+t2.y,0.);vec3 rw=normalize(wn+rn*.95);
   float lum=A.z*.62+B.z*.38;
-  float led=(A.y-.5)*.62+(B.y-.5)*.22+(.42-A.z)*.20,hold=st+led+conc*.17+(n1.x-.5)*.14;
+  float led=(A.y-.5)*.50+(B.y-.5)*.42+(.45-lum)*.16,hold=st+led+conc*.36+(n1.x-.5)*.20+.10;
   #ifdef BLD
   hold=wn.y*.95-.12+led*.5;
   #endif
   rk=1.-smoothstep(.655,.715,hold);rk*=1.-smoothstep(.2,.7,piste);
-  vec3 rc=mix(vec3(.030,.031,.038),vec3(.33,.295,.262),smoothstep(.08,.80,lum));rc=mix(rc,rc*vec3(1.16,.99,.82),smoothstep(.45,.75,n1.y)*.55);
+  vec3 rc=mix(vec3(.022,.026,.036),vec3(.235,.235,.245),smoothstep(.12,.85,lum));rc=mix(rc,rc*vec3(1.14,1.,.84),smoothstep(.5,.8,n1.y)*.5);
   // powder dusting on rough rock
   rc=mix(rc,vec3(.62,.65,.70),smoothstep(.55,.95,hold+.12)*.30);
   sc=mix(sc*(1.-.10*smoothstep(.80,.66,hold)),rc,rk);rough=mix(rough,.88,rk);gAO=mix(1.,.45+.75*A.z,rk);
@@ -166,8 +166,8 @@ ${LIGHT}`,
  #ifdef KICK
  sc=mix(sc,vec3(.05,.20,.62),vDye*.8);
  #endif
- #ifdef SHINE
- rough=.3;b*=.5;
+ #ifdef LAKE
+ ice=smoothstep(.50,.62,d3.z*.6+n1.x*.45+sw.z*.12);sc=mix(sc,mix(vec3(.10,.17,.22),vec3(.30,.40,.46),n1.y),ice*.85);b*=1.-.85*ice;rough=mix(rough,.16,ice);
  #endif
  wn=normalize(wn+vec3(b.x,0.,b.y)*(1.-rk));
  diffuseColor.rgb=sc;roughnessFactor=rough;gW=wn;gB=bn;normal=normalize((viewMatrix*vec4(wn,0.)).xyz);
@@ -255,7 +255,7 @@ export const skyMat = () =>
     vertexShader:
       "varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}",
     fragmentShader: `varying vec3 d;uniform sampler2D uT0,uT1;uniform float uTk,uDisc,uDim;uniform vec3 uP0,uP1,uSR,uSF,uSun,uSunCol,uFogSun,fogColor;
-vec3 sk(sampler2D t,vec3 p,vec2 a){vec3 s=textureLod(t,vec2(a.x,clamp(1.-(1.5708-(a.y*p.z+p.y))/(1.5708-p.x),.003,.997)),0.).rgb;s*=s;return s/max(1.-s,.03);}
+vec3 sk(sampler2D t,vec3 p,vec2 a){vec3 s=textureLod(t,vec2(a.x,clamp(1.-(1.5708-(p.y+a.y*(p.z+(1.-p.z-p.y/1.5708)*pow(max(a.y,0.)/1.5708,1.3))))/(1.5708-p.x),.003,.997)),0.).rgb;s*=s;return s/max(1.-s,.03);}
 void main(){vec3 v=normalize(d);vec2 a=vec2(atan(dot(v,uSR),dot(v,uSF))/6.28318,asin(clamp(v.y,-1.,1.)));vec3 c=sk(uT0,uP0,a);if(uTk>.004)c=mix(c,sk(uT1,uP1,a),uTk);c*=uDim;
 float s=max(dot(v,uSun),0.);c+=uSunCol*uDisc*(smoothstep(.99990,.99996,s)*14.+pow(s,1400.)*1.1);
 vec3 f=mix(fogColor,uFogSun,.75*pow(s,6.));c=mix(c,f,smoothstep(.085,-.02,v.y));gl_FragColor=vec4(c,1.);}`,
@@ -268,11 +268,11 @@ export function setDome(m, s, k = 1) {
     [s.t1, u.uT1, u.uP1],
   ]) {
     T0.value = skyTex[t] || null;
-    const e = SKYD[t].el * rad,
-      g = s.el * rad,
-      sl = (Math.PI / 2 - e) / (Math.PI / 2 - g);
-    if (t == "night") P.value.set(SKYD[t].lo * rad, (SKYD[t].lo + 3) * rad, 1 - (SKYD[t].lo + 3) / 90);
-    else P.value.set(SKYD[t].lo * rad, e - g * sl, sl);
+    const q = Math.pow(s.el / 90, 1.3),
+      lo = SKYD[t].lo * rad;
+    // stretch the photograph so its sun stands where the game's sun stands; the night picture starts above its hills
+    if (t == "night") P.value.set(lo, lo + 0.07, 1 - (lo + 0.07) / (Math.PI / 2));
+    else P.value.set(lo, 0, Math.max(0.12, (SKYD[t].el / s.el - q) / (1 - q)));
   }
   u.uTk.value = s.tk;
   const a = U.uSun.value,

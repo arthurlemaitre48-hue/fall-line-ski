@@ -48,7 +48,7 @@ const SKY = {
     env: 1,
     fog: 1 / 15000,
     sea: 1 / 900,
-    ex: 1,
+    ex: 0.8,
     night: 0,
     wind: 0.3,
     snow: 0,

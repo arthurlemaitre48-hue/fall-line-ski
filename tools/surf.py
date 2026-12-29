@@ -39,10 +39,10 @@ def groove(h,x0,am,ph,fr,w,d,al):
   return h
 for i in range(6):c=groove(c,(i+.8*r.random())/6,.012+.035*r.random(),r.random(),1,.0075,.13+.12*r.random(),.55)
 x,y=nrm(G(c,.7),9);save('snow_chop.webp',x,y,np.clip(.5+c*.55,0,1))
-# groomer pass: 5.2 m across, 10.4 m long, 64 combs. tiller marks wander, crumble and leave a lip where passes overlap
-wx=X+per(2.2,1,6,1,2.5)*.0016;ph=wx*64;t=(ph%1);rid=np.clip(1-np.abs(t-.5)*2.5,0,1)**.75;amp=np.clip(.82+per(1.0,2,60,5,1)*.17,0,1.15);brk=np.clip(per(1.35,3,200,1,1.8)*.85-.85,0,1);br2=np.clip(per(.9,14,300,1,.7)*.9-1.25,0,1)
-rid=rid*(1+.12*r.random(64)[(np.floor(ph)%64).astype(int)]);cr=hp(chop,24)
+# groomer pass: 5.2 m across, 10.4 m long, 112 combs. tiller marks wander, crumble and leave a lip where passes overlap
+wx=X+per(2.2,1,6,1,2.5)*.0011;ph=wx*112;t=(ph%1);rid=np.clip(1-np.abs(t-.5)*2.4,0,1)**.8;amp=np.clip(.82+per(1.0,2,60,5,1)*.17,0,1.15);brk=np.clip(per(1.35,2,200,1,2.6)*.95-.62,0,1);br2=np.clip(per(.9,14,300,1,.7)*.9-1.25,0,1)
+rid=rid*(1+.12*r.random(112)[(np.floor(ph)%112).astype(int)]);cr=hp(chop,24)
 h=rid*amp*.42*(1-np.clip(brk*1.7+br2*1.2,0,1))+cr*(.14+1.0*np.clip(brk+br2,0,1))+hp(gr,6)*.16
 ed=np.minimum(X,1-X)*5.2;h=h*(1-.75*np.exp(-(ed/.07)**2))+.55*np.exp(-((X*5.2-.10)/.055)**2)*(.75+.35*per(1.,4,120,1,1))+.25*np.exp(-((X*5.2-5.08)/.05)**2)*(.6+.5*per(1.,4,120,1,1));h=h+per(2.6,1,9,1,.4)*.05
-x,y=nrm(G(h,.8),3.4);save('snow_cord.webp',x,y,np.clip(.28+h*.75,0,1),92)
+x,y=nrm(G(h,.6),2.9);save('snow_cord.webp',x,y,np.clip(.28+h*.75,0,1),92)
 Image.fromarray(np.concatenate([np.concatenate([np.clip(.62-(q[...,0]*2-1)*.45-(q[...,1]*2-1)*.35,0,1) for q in[np.asarray(Image.open(out+f)).astype(np.float32)/255 for f in L]],1) for L in(['rock_a.webp','rock_b.webp','snow_cord.webp'],['snow_soft.webp','snow_wind.webp','snow_chop.webp'])]).__mul__(255).astype(np.uint8)).resize((1800,1200)).save(sys.argv[2])

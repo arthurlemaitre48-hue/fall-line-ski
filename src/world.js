@@ -1098,18 +1098,9 @@ export class World {
       const [x, z, r, , y] = [this.lake[0], this.lake[1], this.lake[2], 0, this.lake[3]];
       const m = new T.Mesh(
         new T.CircleGeometry(r * 1.5, 64).rotateX(-Math.PI / 2),
-        fx(new T.MeshStandardMaterial({ color: 0x06203a, roughness: 0.07, metalness: 0, envMapIntensity: 1.5 }), (s) => {
-          s.vertexShader = s.vertexShader
-            .replace("#include <common>", "#include <common>\nvarying vec3 vL;")
-            .replace("#include <begin_vertex>", "#include <begin_vertex>\nvL=(modelMatrix*vec4(position,1.)).xyz;");
-          s.fragmentShader = s.fragmentShader
-            .replace("#include <common>", "#include <common>\nvarying vec3 vL;uniform sampler2D uBump;uniform float uTime;")
-            .replace(
-              "#include <normal_fragment_maps>",
-              "{vec2 b=texture2D(uBump,vL.xz*.09+uTime*.012).xy+texture2D(uBump,vL.xz*.031-uTime*.008).xy-1.;normal=normalize((viewMatrix*vec4(normalize(vec3(b.x*.22,1.,b.y*.22)),0.)).xyz);}",
-            );
-        }),
+        snowMat({ LAKE: 1 }),
       );
+      m.receiveShadow = true;
       m.position.set(x, y, z);
       this.g.add(m);
     }

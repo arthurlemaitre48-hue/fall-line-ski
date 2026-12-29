@@ -36,20 +36,20 @@ def go(id):
   base=float(near(H,j,np.array([0.]),np.array([min(j['L']+260,1000.)]))[0]);nh=near(H,j,X,Z)
   wx=X+170*noise(X/800,Z/800,sd)+34*noise(X/190,Z/190,sd+6);wz=Z+170*noise(X/800,Z/800,sd+1)+34*noise(X/190,Z/190,sd+7)
   # a valley leaves the park downhill and winds away; it carries the cloud sea
-  vx=420*np.sin(Z/1500+sd)*ss(900,2600,Z);vd=np.abs(X-vx);vw=170+ss(900,4200,Z)*620;val=ss(j['L']+120,j['L']+700,Z)*ss(vw+750,vw*.6,vd)
+  vx=420*np.sin(Z/1500+sd)*ss(900,2600,Z);vd=np.abs(X-vx);vw=170+ss(900,4200,Z)*620;val=ss(j['L']+120,j['L']+700,Z)*ss(4700,3300,Z)*ss(vw+750,vw*.6,vd)
   mas=np.clip(.62+.75*noise(wx/2600,wz/2600,sd+2)+.25*noise(wx/1100,wz/1100,sd+3),.18,1.3)
-  env=ss(20,820,d)*ss(6140,4600,np.maximum(np.abs(X),np.abs(Z)))*(1-val)*(1+.25*ss(500,-600,Z)*ss(3000,700,r))
-  rg=ridged(wx,wz,sd+20,7,1/1500.);hard=noise(wx/520,wz/520,sd+4)*.5+.5;fr=noise(wx/210,wz/210,sd+5)
+  env=(.30*ss(20,420,d)+.70*ss(260,1500,d))*ss(6140,5300,np.maximum(np.abs(X),np.abs(Z)))*(1-val)*(1+.25*ss(500,-600,Z)*ss(3000,700,r))
+  rg=ridged(wx,wz,sd+20,7,1/1300.,.45,1.25);hard=noise(wx/520,wz/520,sd+4)*.5+.5;fr=noise(wx/210,wz/210,sd+5)
   zb=nh*ss(700,60,d)+(base+90)*(1-ss(700,60,d));zb=zb*(1-val)+(base-50*ss(j['L']+300,1500,Z)-260*ss(1200,5200,Z))*val
-  M=zb+env*mas*hg*(1500*(rg-.16)+60*fr);M=beds(M,X,Z,fr,95.,ss(.35,.65,hard)*5.2*ss(.05,.5,env))
-  W=ss(60,260,d)*(1-.8*val);S=1.25+.55*hard;F,A=run(M,W,S,dx,520000,64,2,.55,4);return j,H,F,A
+  tw=ss(.18,.62,noise(wx/330,wz/330,sd+8))*ss(90,260,d)*ss(1500,700,d)*(1-val);M=zb+env*mas*hg*(1350*(rg-.13)+60*fr)+tw*(95+60*fr)*hg;M=beds(M,X,Z,fr,95.,ss(.40,.70,hard)*4.6*ss(.05,.4,env))
+  W=ss(60,260,d)*(1-.8*val);S=.86+.95*ss(.3,.75,hard);F,A=run(M,W,S,dx,520000,64,2,.55,4);return j,H,F,A
 # finer pass around the park at 4 m
 def fine(j,H,F,id):
   sd=seeds[id];n=512;FS=j['S'];X,Z=grid(n,FS);M=F.shape[0];Z0=map_coordinates(F,[(Z/j['FS']+.5)*M-.5,(X/j['FS']+.5)*M-.5],order=3)
   d=wild(X,Z,j);nh=near(H,j,X,Z);w=ss(110,300,d);gy,gx=np.gradient(gaussian_filter(Z0,3),4);g=ss(.35,.95,np.hypot(gx,gy))
   wx=X+16*noise(X/90,Z/90,sd+31);wz=Z+16*noise(X/90,Z/90,sd+32);hard=noise(wx/230,wz/230,sd+14)*.5+.5;fr=noise(wx/60,wz/60,sd+15)
-  Z1=Z0+g*(30*(ridged(wx,wz,sd+40,4,1/230.,.45,1.2)-.4));Z1=beds(Z1,X,Z,fr,34.,ss(.42,.66,hard)*4.4*g)
-  Z1=nh*(1-w)+Z1*w;edge=ss(0,60,FS/2-np.maximum(np.abs(X),np.abs(Z)));N,A=run(Z1,w*edge*(.25+.75*g),1.5+.9*hard,4.,170000,60,1,.5,3);return N,A
+  Z1=Z0+g*(34*(ridged(wx,wz,sd+40,4,1/230.,.45,1.2)-.4));Z1=beds(Z1,X,Z,fr,34.,ss(.42,.66,hard)*4.4*g)
+  Z1=nh*(1-w)+Z1*w;edge=ss(0,60,FS/2-np.maximum(np.abs(X),np.abs(Z)));N,A=run(Z1,w*edge*(.25+.75*g),1.05+1.5*ss(.35,.7,hard),4.,170000,60,1,.5,3);return N,A
 def q2(a,st):
   q=np.round((a-a.min())/st).astype(np.int32);p=q.copy();p[1:,1:]=q[1:,1:]-q[1:,:-1]-q[:-1,1:]+q[:-1,:-1];p[0,1:]=q[0,1:]-q[0,:-1];p[1:,0]=q[1:,0]-q[:-1,0];p=(p&65535).astype(np.uint16);return (p&255).astype(np.uint8).tobytes()+(p>>8).astype(np.uint8).tobytes(),float(a.min())
 if __name__=='__main__':
